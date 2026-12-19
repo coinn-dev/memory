@@ -24,14 +24,16 @@ async function auth() {
     if (!Capacitor.isPluginAvailable('GoogleAuth')) throw new Error('Google sign-in needs the newer Memory app. Install the update first (the bar at the bottom, or Settings → Updates).');
     plugin = registerPlugin('GoogleAuth');
   }
-  return plugin;
+  // Wrapped: a Capacitor plugin can't be returned from an async function (awaiting it calls the plugin's
+  // made-up `then` method and never settles).
+  return { x: plugin };
 }
 
 let cached: { token: string; exp: number } | null = null;
 
 /** Shows Google's sign-in sheet if needed. Returns the account's email when Google tells us. */
 export async function signIn(): Promise<string> {
-  const p = await auth();
+  const p = (await auth()).x;
   // Never leave the button stuck on "Signing in…": give up after 2 minutes with a reason.
   const r: any = await Promise.race([
     p.authorize({ interactive: true }),
@@ -50,7 +52,7 @@ export async function signOut() {
   const t = cached?.token;
   cached = null;
   try {
-    await (await auth()).signOut();
+    await (await auth()).x.signOut();
   } catch {}
   if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(() => {});
 }
@@ -58,7 +60,7 @@ export async function signOut() {
 async function token(): Promise<string> {
   if (cached && cached.exp > Date.now()) return cached.token;
   try {
-    const r = await (await auth()).authorize({ interactive: false });
+    const r = await (await auth()).x.authorize({ interactive: false });
     cached = { token: r.accessToken, exp: Date.now() + 50 * 60e3 };
     return r.accessToken;
   } catch (e: any) {

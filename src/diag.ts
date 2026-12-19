@@ -7,18 +7,20 @@ import { android as native } from './native'; // crash reports are Android-only
  */
 
 let plugin: any;
-async function p() {
+async function p(): Promise<{ x: any } | null> {
   if (!native) return null;
   if (!plugin) {
     const { registerPlugin } = await import('@capacitor/core');
     plugin = registerPlugin('Diag');
   }
-  return plugin;
+  // Wrapped: a Capacitor plugin can't be returned from an async function (awaiting it calls the plugin's
+  // made-up `then` method and never settles).
+  return { x: plugin };
 }
 
 export function mark(step: string) {
   p()
-    .then((x) => x?.mark({ s: step.slice(0, 300) }))
+    .then((w) => w?.x.mark({ s: step.slice(0, 300) }))
     .catch(() => {});
 }
 
@@ -27,7 +29,7 @@ export async function diagStart(): Promise<boolean> {
   addEventListener('error', (e) => mark('JS error: ' + (e.message || e.type) + (e.filename ? ` @${e.filename.split('/').pop()}:${e.lineno}` : '')));
   addEventListener('unhandledrejection', (e) => mark('JS promise error: ' + String((e as PromiseRejectionEvent).reason?.message ?? (e as PromiseRejectionEvent).reason)));
   try {
-    const x = await p();
+    const x = (await p())?.x;
     if (!x) return false;
     const r = await Promise.race([x.start(), new Promise((res) => setTimeout(() => res({ safe: false }), 1500))]);
     return !!(r as any)?.safe;

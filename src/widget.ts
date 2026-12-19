@@ -12,13 +12,15 @@ import { preview } from './views/NoteRow';
 const DAY = 864e5;
 let plugin: any;
 
-async function bridge() {
+async function bridge(): Promise<any> {
   if (!native) return null;
   if (!plugin) {
     const { registerPlugin } = await import('@capacitor/core');
     plugin = registerPlugin('MemoryWidget');
   }
-  return plugin;
+  // Wrapped: a Capacitor plugin can't be returned from an async function (awaiting it calls the plugin's
+  // made-up `then` method and never settles).
+  return { x: plugin };
 }
 
 const ymd = (t: number) => {
@@ -61,7 +63,7 @@ function snapshot() {
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 async function push() {
-  const p = await bridge();
+  const p = (await bridge())?.x;
   if (!p) return;
   try {
     const data = JSON.stringify(snapshot());
@@ -75,7 +77,7 @@ async function push() {
 
 /** Tick-offs made on the widget while the app was closed. */
 async function pull() {
-  const p = await bridge();
+  const p = (await bridge())?.x;
   if (!p) return;
   try {
     const { actions } = await p.takeActions();
