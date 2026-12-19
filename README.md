@@ -8,6 +8,7 @@ A quiet notes app and paper calendar for Android and Windows. Your day on one pa
 |---|---|
 | **Android phone** | [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) |
 | **Windows PC** | [Memory.exe](https://github.com/coinn-dev/memory/releases/latest/download/Memory.exe) |
+| **iPhone** (with AltStore) | [Memory.ipa](https://github.com/coinn-dev/memory/releases/latest/download/Memory.ipa) |
 
 All versions: [Releases](https://github.com/coinn-dev/memory/releases)
 
@@ -25,6 +26,19 @@ Android may show a Play Protect message because Memory isn't from the Play Store
 **Add the widget:** long-press an empty spot on your home screen → **Widgets** → **Memory**, and drag it out. Tap **日 Day / 月 Month** on it to switch between today's page and the month.
 
 **Updates:** Memory updates itself quietly in the background. When a bigger update needs Android's permission, the app shows **"new version, tap to install"**. Your notes stay.
+
+## Install on iPhone
+
+iPhones can't install apps from a link (yet), so Memory goes on through **AltStore**, a free installer that uses your own Apple ID.
+
+1. On a Windows PC or Mac, install **AltServer** from [altstore.io](https://altstore.io) and follow its steps to put **AltStore** on the iPhone (iPhone plugged in by cable the first time).
+2. On the iPhone, open the **Memory.ipa** link above in Safari and download it.
+3. In **AltStore → My Apps → +**, pick **Memory.ipa** from Files.
+4. If iOS asks, go to **Settings → General → VPN & Device Management** and trust your Apple ID.
+
+With a free Apple ID, apps from AltStore stop opening after **7 days** unless they're refreshed: keep AltServer running on the computer on the same Wi-Fi and AltStore refreshes Memory by itself. Once it's installed, Memory's own updates arrive silently like on Android.
+
+On iPhone there's no home screen widget yet, and sync uses the GitHub option (Settings → Sync → Advanced) for now.
 
 ## Install on Windows
 

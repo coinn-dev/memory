@@ -138,7 +138,11 @@ pub fn check() -> Result<Option<String>, String> {
     }
     let j: serde_json::Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap_or_default()).map_err(|_| "Bad update file".to_string())?;
     let (Some(v), Some(link)) = (j["exe"].as_str(), j["exeUrl"].as_str()) else { return Ok(None) };
+    let release = j["version"].as_str().unwrap_or(v).to_string();
     if !newer(v, VERSION) || load().bad.iter().any(|b| b == v) {
+        if v == VERSION {
+            remember_release(VERSION, &release); // up to date: this exe is part of that release
+        }
         return Ok(None);
     }
     let cur = exe().ok_or("No exe")?;
@@ -169,7 +173,30 @@ pub fn check() -> Result<Option<String>, String> {
         let _ = std::fs::rename(&old, &cur);
         return Err(format!("Can't replace Memory.exe ({e})"));
     }
-    Ok(Some(v.to_string()))
+    remember_release(v, &release); // shown once the new exe runs
+    Ok(Some(release))
+}
+
+/* ---------- one version number ---------- */
+
+fn release_file() -> PathBuf {
+    data_dir().join("release.txt")
+}
+
+/// The release number to show (the same one phones and GitHub show). Learned from the update check:
+/// "this exe belongs to release X". Falls back to the exe's own build number.
+pub fn shown_version() -> String {
+    std::fs::read_to_string(release_file())
+        .ok()
+        .and_then(|t| {
+            let (exe, rel) = t.trim().split_once(' ')?;
+            (exe == VERSION).then(|| rel.to_string())
+        })
+        .unwrap_or_else(|| VERSION.to_string())
+}
+
+fn remember_release(exe: &str, release: &str) {
+    let _ = std::fs::write(release_file(), format!("{exe} {release}"));
 }
 
 /// Starts the (new) exe and lets this one close.

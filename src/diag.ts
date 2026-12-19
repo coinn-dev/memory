@@ -1,4 +1,4 @@
-import { native } from './native';
+import { android as native } from './native'; // crash reports are Android-only
 
 /*
  * Crash breadcrumbs. Each startup step (and any JS error) is written straight to the phone's storage

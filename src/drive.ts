@@ -1,4 +1,4 @@
-import { native } from './native';
+import { android as native } from './native'; // Google sign-in: Android plugin (PC has its own)
 
 /*
  * Google Drive storage for sync: a hidden "app data" folder in the person's own Drive that only Memory
@@ -17,7 +17,7 @@ export interface DriveFile {
 
 let plugin: any;
 async function auth() {
-  if (!native) throw new Error('Google sign-in works in the Android app and on the PC.');
+  if (!native) throw new Error('Google sign-in works in the Android app and on the PC (not on iPhone yet).');
   if (!plugin) {
     const { registerPlugin } = await import('@capacitor/core');
     plugin = registerPlugin('GoogleAuth');

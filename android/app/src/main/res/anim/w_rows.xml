@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rows ease in one after another when the list appears. -->
+<layoutAnimation xmlns:android="http://schemas.android.com/apk/res/android"
+    android:animation="@anim/w_row_in"
+    android:animationOrder="normal"
+    android:delay="15%" />

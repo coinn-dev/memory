@@ -95,14 +95,71 @@ public class MemoryWidget extends AppWidgetProvider {
         if (ACTION_MODE.equals(intent.getAction())) {
             try {
                 int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-                WidgetData.prefs(c).edit().putBoolean("month_" + id, intent.getBooleanExtra("month", false)).apply();
-                renderAll(c, AppWidgetManager.getInstance(c), new int[] {id});
+                boolean month = intent.getBooleanExtra("month", false);
+                WidgetData.prefs(c).edit().putBoolean("month_" + id, month).apply();
+                // Only flip the page (the home screen animates it) and the tabs; the pages are already drawn.
+                AppWidgetManager m = AppWidgetManager.getInstance(c);
+                RemoteViews v = new RemoteViews(c.getPackageName(), layoutFor(m, id));
+                int ink = ContextCompat.getColor(c, R.color.w_ink), mute = ContextCompat.getColor(c, R.color.w_mute), red = ContextCompat.getColor(c, R.color.w_red);
+                v.setTextViewText(R.id.tab_day, tab("日", "Day", !month, ink, mute, red));
+                v.setTextViewText(R.id.tab_month, tab("月", "Month", month, ink, mute, red));
+                v.setDisplayedChild(R.id.flipper, month ? 1 : 0);
+                m.partiallyUpdateAppWidget(id, v);
             } catch (Throwable e) {
                 android.util.Log.e("MemoryWidget", "mode failed", e);
             }
             return;
         }
+        if (ACTION_NEW_DAY.equals(intent.getAction())) {
+            newDay(c);
+            return;
+        }
         super.onReceive(c, intent);
+    }
+
+    static final String ACTION_NEW_DAY = "app.memory.notes.WIDGET_NEW_DAY";
+
+    static int layoutFor(AppWidgetManager m, int id) {
+        Bundle o = m.getAppWidgetOptions(id);
+        if (o == null) o = new Bundle();
+        int w = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250), 110);
+        int h = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180), 110);
+        boolean wide = w >= 300 && h < 260 && w > h * 1.25f;
+        return wide ? R.layout.widget_wide : R.layout.widget_tall;
+    }
+
+    /** Just after midnight: yesterday's page sits on top, then tears away to show today. */
+    private void newDay(Context c) {
+        final PendingResult done = goAsync();
+        try {
+            AppWidgetManager m = AppWidgetManager.getInstance(c);
+            int[] ids = m.getAppWidgetIds(new ComponentName(c, MemoryWidget.class));
+            WidgetData d = WidgetData.load(c);
+            for (int id : ids) {
+                try {
+                    m.updateAppWidget(id, render(c, m, id, d, true, true));
+                } catch (Throwable e) {
+                    android.util.Log.e("MemoryWidget", "new day failed", e);
+                }
+            }
+            m.notifyAppWidgetViewDataChanged(ids, R.id.list);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    for (int id : ids) {
+                        if (month(c, id)) continue;
+                        RemoteViews v = new RemoteViews(c.getPackageName(), layoutFor(m, id));
+                        v.setDisplayedChild(R.id.flipper, 0); // yesterday lifts away
+                        m.partiallyUpdateAppWidget(id, v);
+                    }
+                } catch (Throwable ignored) {
+                }
+                scheduleMidnight(c);
+                done.finish();
+            }, 900);
+        } catch (Throwable e) {
+            scheduleMidnight(c);
+            done.finish();
+        }
     }
 
     static int mutable() {
@@ -121,6 +178,11 @@ public class MemoryWidget extends AppWidgetProvider {
     }
 
     static RemoteViews render(Context c, AppWidgetManager m, int id, WidgetData d, boolean allowMonth) {
+        return render(c, m, id, d, allowMonth, false);
+    }
+
+    /** `newDay`: show yesterday's page on top, ready to tear away (see ACTION_NEW_DAY). */
+    static RemoteViews render(Context c, AppWidgetManager m, int id, WidgetData d, boolean allowMonth, boolean newDay) {
         Bundle o = m.getAppWidgetOptions(id);
         if (o == null) o = new Bundle();
         int w = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250), 110);
@@ -143,19 +205,27 @@ public class MemoryWidget extends AppWidgetProvider {
         float dens = c.getResources().getDisplayMetrics().density;
         boolean listToo = wide || h >= 250;
         float pw = (wide ? w * 0.49f : w) - 16, ph;
-        if (wide) ph = h - 40 - 6;
-        else if (listToo) ph = Math.min(h * (monthMode ? 0.6f : 0.56f), pw * (monthMode ? 0.95f : 1.05f));
-        else ph = h - 40 - 6;
+        if (wide || !listToo) ph = h - 40 - 6;
+        else ph = Math.min(h * 0.58f, pw * 1.0f); // Day and Month share one size so they can flip
         int W = Math.round(pw * dens), H = Math.round(ph * dens);
-        float cap = (float) Math.sqrt(1_100_000.0 / Math.max(1, (long) W * H));
+        float cap = (float) Math.sqrt(800_000.0 / Math.max(1, (long) W * H)); // three pages fit the widget memory limit
         float scale = Math.min(1f, cap);
         W = Math.round(W * scale);
         H = Math.round(H * scale);
-        if (allowMonth && W > 60 && H > 60) {
-            v.setImageViewBitmap(R.id.page, monthMode ? WidgetPage.month(c, d, W, H, now, dens * scale) : WidgetPage.day(c, W, H, now, dens * scale));
-            v.setViewVisibility(R.id.page, android.view.View.VISIBLE);
-        } else v.setViewVisibility(R.id.page, android.view.View.GONE);
-        v.setOnClickPendingIntent(R.id.page, open(c, monthMode ? "memory://calendar" : "memory://day/" + WidgetData.ymd(now), monthMode ? 4 : 1));
+        float dpx = dens * scale;
+        boolean pages = allowMonth && W > 60 && H > 60;
+        // Pages sit in a flipper: switching plays a soft "page lifts away" (res/anim/w_page_*.xml).
+        if (newDay && !monthMode) v.setDisplayedChild(R.id.flipper, 2); // before today's page is drawn under it
+        if (pages) {
+            v.setImageViewBitmap(R.id.page, WidgetPage.day(c, W, H, now, dpx));
+            v.setImageViewBitmap(R.id.page_month, WidgetPage.month(c, d, W, H, now, dpx));
+            v.setImageViewBitmap(R.id.page_old, newDay && !monthMode ? WidgetPage.day(c, W, H, now - 86_400_000L, dpx) : Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8));
+            v.setViewVisibility(R.id.flipper, android.view.View.VISIBLE);
+        } else v.setViewVisibility(R.id.flipper, android.view.View.GONE);
+        if (!newDay || monthMode) v.setDisplayedChild(R.id.flipper, monthMode ? 1 : 0);
+        v.setOnClickPendingIntent(R.id.page, open(c, "memory://day/" + WidgetData.ymd(now), 1));
+        v.setOnClickPendingIntent(R.id.page_month, open(c, "memory://calendar", 4));
+        v.setOnClickPendingIntent(R.id.page_old, open(c, "memory://day/" + WidgetData.ymd(now), 1));
         v.setViewVisibility(R.id.listbox, listToo ? android.view.View.VISIBLE : android.view.View.GONE);
 
         // the list (rows come from MemoryWidgetService)
@@ -259,9 +329,7 @@ public class MemoryWidget extends AppWidgetProvider {
     private static void midnight(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        Intent i = new Intent(c, MemoryWidget.class).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-        int[] ids = AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, MemoryWidget.class));
-        i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
+        Intent i = new Intent(c, MemoryWidget.class).setAction(ACTION_NEW_DAY);
         PendingIntent pi = PendingIntent.getBroadcast(c, 99, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long next = WidgetData.addDays(WidgetData.dayStart(System.currentTimeMillis()), 1) + 60_000;
         am.set(AlarmManager.RTC, next, pi);

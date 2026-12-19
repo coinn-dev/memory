@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page lifts away like a sheet torn off a pad: up a little, a slight twist from the top-left, gone. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="460"
+    android:interpolator="@android:interpolator/fast_out_slow_in"
+    android:shareInterpolator="true">
+    <rotate android:fromDegrees="0" android:toDegrees="-4" android:pivotX="0%" android:pivotY="0%" />
+    <translate android:fromYDelta="0%" android:toYDelta="-7%" />
+    <alpha android:fromAlpha="1" android:toAlpha="0" />
+</set>

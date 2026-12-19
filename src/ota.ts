@@ -1,9 +1,10 @@
-import { native } from './native';
+import { ios, native } from './native';
 import { settings } from './settings';
 
 /*
  * OTA updates for the Android app, published as GitHub releases by scripts/release.mjs.
- * update.json = { version, url (web bundle zip), native, apk }
+ * update.json = { version, url (web bundle zip), native, apk }. One version number for everything; `native`
+ * is the release whose Android shell this one needs (the APK is only offered when that's newer).
  *  - web-only change  -> download bundle zip, apply on next app restart (or tap "Restart").
  *  - native change    -> `native` is bumped, user is offered the new APK.
  *
@@ -48,7 +49,9 @@ export async function checkUpdate(): Promise<Update> {
     const m = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
     const { App } = await import('@capacitor/app');
     const installed = (await App.getInfo()).version;
-    if (m.native && newer(m.native, installed)) return { state: 'apk', version: m.version, apk: m.apk };
+    // An APK only helps on Android; an iPhone gets new app versions from AltStore/TestFlight, and the web
+    // part of each release silently like Android.
+    if (!ios && m.native && newer(m.native, installed)) return { state: 'apk', version: m.version, apk: m.apk };
     const running = (await current()) ?? version;
     if (!newer(m.version, running)) return { state: 'none' };
     if (bad().includes(m.version)) return { state: 'none' }; // this one failed here before: wait for the next

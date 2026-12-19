@@ -8,10 +8,13 @@
 // lists older addresses that installed apps may still read; each release is copied there too.
 // First time only: installs GitHub's command-line tool if it's missing and opens a browser to sign in.
 //
-// Web-only change: just run it (the web version goes up by itself). Native/Android change: also bump
-// "nativeVersion" in package.json, and phones are offered the new APK.
+// One version number for everything: each release gets the next number (package.json "version"), shown
+// the same on phones, PCs and GitHub. The script notices by itself when the Android shell changed (its
+// code, plugins or build settings); only then are phones asked to install the new APK. Otherwise they
+// update silently.
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +23,6 @@ const root = join(import.meta.dirname, '..');
 process.chdir(root);
 const local = process.argv.includes('--local');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-const { nativeVersion } = pkg;
 const run = (cmd, env = {}, cwd = root) => execSync(cmd, { stdio: 'inherit', cwd, env: { ...process.env, ...env } });
 const quiet = (cmd) => execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const ok = (cmd) => {
@@ -90,6 +92,28 @@ if (!local && updateUrl) {
   }
 }
 
+// 1c. Did the Android shell change since it was last published? (Its code, resources, build settings,
+//     Capacitor setup and native plugins.) If so, this release's number becomes the APK phones must install.
+function walk(dir, out = []) {
+  if (!existsSync(dir)) return out;
+  for (const f of readdirSync(dir)) {
+    const p = join(dir, f);
+    if (/[\\/]assets[\\/]public$|capacitor\.(config|plugins)\.json$|[\\/]build$/.test(p)) continue;
+    statSync(p).isDirectory() ? walk(p, out) : out.push(p);
+  }
+  return out;
+}
+const fp = createHash('sha256');
+for (const f of [...walk('android/app/src/main'), 'android/app/build.gradle', 'android/build.gradle', 'android/variables.gradle', 'android/app/proguard-rules.pro', 'capacitor.config.ts'].filter(existsSync).sort()) {
+  fp.update(f.replace(/\\/g, '/'));
+  fp.update(readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
+}
+fp.update(JSON.stringify(Object.entries({ ...pkg.dependencies }).filter(([k]) => /capacitor|capgo/.test(k)).sort()));
+const nativeHash = fp.digest('hex').slice(0, 16);
+const nativeChanged = cfg.native?.hash !== nativeHash;
+const nativeRelease = nativeChanged ? version : cfg.native.version;
+console.log(nativeChanged ? `Android shell changed: phones will be asked to install ${version}.` : `Android shell unchanged since ${nativeRelease}: phones update silently.`);
+
 // 2. Web build, with the update address baked in
 run('npm run build', { VITE_UPDATE_URL: updateUrl });
 
@@ -99,12 +123,12 @@ const sdk = process.env.ANDROID_HOME || join(process.env.LOCALAPPDATA ?? '', 'An
 const props = Object.fromEntries(
   readFileSync('android/keystore.properties', 'utf8').split(/\r?\n/).filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
 );
-const [ma, mi, pa] = n(nativeVersion);
+const [ma, mi, pa] = n(version);
 run('npx cap sync android');
 run(`"${join(root, 'android', 'gradlew.bat')}" assembleRelease --no-daemon -q`, {
   JAVA_HOME: jdk,
   ANDROID_HOME: sdk,
-  VERSION_NAME: nativeVersion,
+  VERSION_NAME: version,
   VERSION_CODE: String(ma * 10000 + mi * 100 + pa),
   KEYSTORE_FILE: join(root, 'android', props.storeFile),
   KEYSTORE_PASSWORD: props.storePassword,
@@ -112,11 +136,11 @@ run(`"${join(root, 'android', 'gradlew.bat')}" assembleRelease --no-daemon -q`, 
   KEY_PASSWORD: props.keyPassword,
 }, join(root, 'android'));
 mkdirSync('release', { recursive: true });
-const apk = `release/Memory-${nativeVersion}.apk`;
+const apk = `release/Memory-${version}.apk`;
 copyFileSync('android/app/build/outputs/apk/release/app-release.apk', apk);
 // Keep the name map that turns a crash report from this build back into readable code.
 const map = 'android/app/build/outputs/mapping/release/mapping.txt';
-if (existsSync(map)) copyFileSync(map, `release/mapping-${nativeVersion}.txt`);
+if (existsSync(map)) copyFileSync(map, `release/mapping-${version}.txt`);
 
 // 4. OTA bundle (zip of the web build) + update.json
 const out = 'release/publish';
@@ -144,16 +168,29 @@ if (existsSync(`${out}/Memory.exe`)) {
   const m = /MEMORY_EXE_VERSION=([0-9.]+);/.exec(bin.toString('latin1'));
   if (m) Object.assign(pc, { exe: m[1], exeUrl: `${here}/Memory.exe`, exeSha256: createHash('sha256').update(bin).digest('hex') });
 }
-writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, native: nativeVersion, apk: `${here}/Memory.apk`, ...pc }, null, 2));
+writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, native: nativeRelease, apk: `${here}/Memory.apk`, ...pc }, null, 2));
 
 if (local) {
-  console.log(`\nBuilt ${apk} and the OTA bundle ${version} (not published).`);
+  console.log(`\nBuilt Memory ${version}: ${apk} and the update bundle (not published).`);
 } else {
+  // 4b. Save the code to GitHub first, so the release (and the iPhone build GitHub makes from it) matches it.
+  if (existsSync('.git')) {
+    try {
+      run('git add -A');
+      if (quiet('git status --porcelain')) run(`git commit -q -m "Memory ${version}"`);
+      run('git pull -q --rebase --autostash'); // pick up anything added on GitHub first
+      run('git push -q');
+    } catch {
+      console.log('(Could not push the code to GitHub; the release goes out anyway.)');
+    }
+  }
+
   // 5. Publish: one release per version; "latest" is what phones read. Older addresses get a copy.
+  //    GitHub then builds the iPhone app (Memory.ipa) for it and adds it to the release (.github/workflows/iphone.yml).
   const assets = readdirSync(out).map((f) => `"${join(out, f)}"`).join(' ');
   for (const repo of [cfg.repo, ...(cfg.mirror ?? [])]) {
     if (ok(`${gh} release view ${tag} --repo ${repo}`)) run(`${gh} release delete ${tag} --repo ${repo} --yes --cleanup-tag`);
-    run(`${gh} release create ${tag} ${assets} --repo ${repo} --title "Memory ${version}" --notes "Web ${version} · Android ${nativeVersion}. Installed apps update by themselves." --latest`);
+    run(`${gh} release create ${tag} ${assets} --repo ${repo} --title "Memory ${version}" --notes "${nativeChanged ? 'Phones: tap Install when Memory asks.' : 'Phones and PCs update by themselves.'}" --latest`);
     // Tidy up: keep the last 5 releases online (phones only ever read the latest).
     try {
       const tags = JSON.parse(quiet(`${gh} release list --repo ${repo} --limit 100 --json tagName,createdAt`))
@@ -163,6 +200,11 @@ if (local) {
       for (const t of tags) quiet(`${gh} release delete ${t} --repo ${repo} --yes --cleanup-tag`);
     } catch {}
   }
+  if (nativeChanged) {
+    cfg.native = { hash: nativeHash, version };
+    writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
+  }
   console.log(`\nReleased ${version}. Phones update by themselves.`);
   console.log(`First install on a new phone: https://github.com/${cfg.repo}/releases/latest/download/Memory.apk`);
+  console.log(`iPhone (Memory.ipa) is being built by GitHub and appears on the release in about 5 minutes.`);
 }

@@ -1543,11 +1543,11 @@ impl MemoryApp {
             }
             ui.add_space(4.0);
             let upd = match (&self.update_ready, crate::update::update_url()) {
-                (Some(v), _) => format!(" Version {v} is installed: restart Memory to use it."),
+                (Some(v), _) => format!(" Memory {v} is installed: restart to use it."),
                 (None, Some(_)) => " Updates install by themselves.".to_string(),
                 (None, None) => String::new(),
             };
-            ui.label(RichText::new(format!("Everything is stored on this PC and works offline. Version {}.{upd}", env!("CARGO_PKG_VERSION"))).color(weak(ui)).size(13.0));
+            ui.label(RichText::new(format!("Everything is stored on this PC and works offline. Memory {}.{upd}", crate::update::shown_version())).color(weak(ui)).size(13.0));
             ui.add_space(24.0);
         });
         if (self.settings.gemini_key.clone(), self.settings.model.clone()) != ai_before {

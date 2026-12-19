@@ -42,7 +42,7 @@
                 android:textColor="@color/w_mute"
                 android:textSize="13sp" />
 
-            <View
+            <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
@@ -64,16 +64,42 @@
                 android:src="@drawable/w_add" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/page"
+        <ViewFlipper
+            android:id="@+id/flipper"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_marginEnd="8dp"
             android:layout_marginBottom="6dp"
-            android:adjustViewBounds="true"
-            android:contentDescription="Today"
-            android:scaleType="fitCenter" />
+            android:animateFirstView="false"
+            android:inAnimation="@anim/w_page_in"
+            android:measureAllChildren="false"
+            android:outAnimation="@anim/w_page_out">
+
+            <ImageView
+                android:id="@+id/page"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:contentDescription="Today"
+                android:scaleType="fitCenter" />
+
+            <ImageView
+                android:id="@+id/page_month"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:contentDescription="This month"
+                android:scaleType="fitCenter" />
+
+            <ImageView
+                android:id="@+id/page_old"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:contentDescription="Yesterday"
+                android:scaleType="fitCenter" />
+        </ViewFlipper>
 
         <FrameLayout
             android:id="@+id/listbox"
@@ -83,6 +109,7 @@
 
             <ListView
                 android:id="@+id/list"
+                android:layoutAnimation="@anim/w_rows"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
