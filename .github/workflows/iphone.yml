@@ -1,0 +1,85 @@
+# Builds the iPhone app (Memory.ipa) on GitHub's Macs for every release, and attaches it to the release.
+# It's unsigned: install it with AltStore or SideStore, which sign it with the person's own Apple ID.
+# Free for public projects. The iOS project is generated fresh each time (nothing iOS lives in git).
+name: iPhone
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to attach Memory.ipa to (leave empty to just build)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iphone-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: |
+          npm ci
+          # the iOS platform, matching the Android one
+          npm i --no-save "@capacitor/ios@$(node -p "require('./package.json').dependencies['@capacitor/android']")"
+
+      - name: Build the app's screens
+        run: npm run build
+        env:
+          VITE_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/update.json
+
+      - name: Make the iOS project
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          P=ios/App/App/Info.plist
+          V=$(node -p "require('./package.json').version")
+          B=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $V" "$P" || /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $V" "$P"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $B" "$P" || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $B" "$P"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Ramble: say what is on your mind and Memory turns it into notes.'" "$P" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Memory" "$P" || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Memory" "$P"
+          # the app icon (same as Android)
+          ICON=$(ls -d ios/App/App/Assets.xcassets/AppIcon.appiconset)
+          for f in "$ICON"/*.png; do cp ios-assets/AppIcon-1024.png "$f"; done
+
+      - name: Build (unsigned)
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then WHAT="-workspace App.xcworkspace"; else WHAT="-project App.xcodeproj"; fi
+          xcodebuild $WHAT -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          cd "$RUNNER_TEMP"
+          mkdir -p Payload
+          cp -R dd/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/Memory.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/Memory.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Memory-ipa
+          path: Memory.ipa
+
+      - name: Attach to the release
+        if: env.TAG != ''
+        run: gh release upload "$TAG" Memory.ipa --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
