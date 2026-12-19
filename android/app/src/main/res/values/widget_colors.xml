@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- washi paper and sumi ink, like the PC wallpaper -->
+    <color name="w_paper">#F3ECE0</color>
+    <color name="w_sheet">#FAF6EE</color>
+    <color name="w_ink">#26211C</color>
+    <color name="w_mute">#8C8276</color>
+    <color name="w_line">#DDD2C2</color>
+    <color name="w_red">#C0342A</color>
+    <color name="w_red_dark">#9E2A22</color>
+    <color name="w_on_red">#FBF3EA</color>
+    <color name="w_indigo">#33558C</color>
+    <color name="w_gold">#B8860B</color>
+    <color name="w_green">#3D7D4D</color>
+    <color name="w_teal">#22808C</color>
+    <color name="w_plum">#7D4277</color>
+    <color name="w_hl_sky">#DDE9F6</color>
+    <color name="w_hl_sage">#E1EBDC</color>
+    <color name="w_hl_rose">#F6DFE2</color>
+    <color name="w_hl_sand">#F1E7D1</color>
+    <color name="w_hl_lilac">#E7E0F3</color>
+    <color name="w_hl_mint">#D8EFE9</color>
+    <color name="w_hl_peach">#F8E3D5</color>
+    <color name="w_hb_sky">#7AA3D4</color>
+    <color name="w_hb_sage">#8FB07F</color>
+    <color name="w_hb_rose">#D68A96</color>
+    <color name="w_hb_sand">#C8A865</color>
+    <color name="w_hb_lilac">#A08CC9</color>
+    <color name="w_hb_mint">#6FB8A6</color>
+    <color name="w_hb_peach">#E0A07A</color>
+</resources>

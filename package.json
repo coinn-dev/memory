@@ -1,0 +1,33 @@
+{
+  "name": "memory",
+  "private": true,
+  "version": "1.3.1",
+  "nativeVersion": "1.2.4",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "release": "node scripts/release.mjs",
+    "android": "npm run build && npx cap sync android && npx cap open android",
+    "apk": "npm run build && npx cap sync android && cd android && gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/local-notifications": "^9.0.0",
+    "@capgo/capacitor-updater": "^9.0.5",
+    "ical.js": "^2.2.1",
+    "preact": "^11.3.0"
+  },
+  "overrides": {
+    "tar": "^8.1.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

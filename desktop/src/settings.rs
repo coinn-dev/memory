@@ -1,0 +1,90 @@
+use crate::model::{data_dir, write_atomic};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub theme: ThemeChoice,
+    pub gemini_key: String,
+    pub model: String,
+    pub gh_token: String,
+    pub gist_id: String,
+    pub last_sync: i64,
+    pub sync_error: String,
+    /// Draw the calendar onto the Windows wallpaper (background mode, starts with Windows).
+    pub wallpaper: bool,
+    /// Calendar weeks start on Sunday (0) or Monday (1).
+    pub week_start: u32,
+    /// Google sign-in for sync: the refresh token, locked to this Windows account (DPAPI). Empty = off.
+    pub google_token: String,
+    pub google_email: String,
+    /// When the Gemini key/model last changed here (synced so a new device gets them).
+    pub ai_at: i64,
+    /// Day of the last Drive snapshot made from this PC.
+    pub backup_day: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: ThemeChoice::System,
+            gemini_key: String::new(),
+            model: "gemini-flash-latest".into(),
+            gh_token: String::new(),
+            gist_id: String::new(),
+            last_sync: 0,
+            sync_error: String::new(),
+            wallpaper: false,
+            week_start: 1,
+            google_token: String::new(),
+            google_email: String::new(),
+            ai_at: 0,
+            backup_day: String::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// Signed in with Google (and the token still unlocks on this PC).
+    pub fn google(&self) -> bool {
+        !self.google_refresh().is_empty()
+    }
+    pub fn google_refresh(&self) -> String {
+        if self.google_token.is_empty() {
+            return String::new();
+        }
+        crate::google::unprotect(&self.google_token).unwrap_or_default()
+    }
+    pub fn sync_on(&self) -> bool {
+        self.google() || !self.gh_token.trim().is_empty()
+    }
+    pub fn sync_job(&self) -> crate::sync::Job {
+        crate::sync::Job {
+            gh_token: self.gh_token.trim().to_string(),
+            gist_id: self.gist_id.clone(),
+            google: self.google_refresh(),
+            last_sync: self.last_sync,
+            gemini_key: self.gemini_key.clone(),
+            model: self.model.clone(),
+            ai_at: self.ai_at,
+            backup_day: self.backup_day.clone(),
+        }
+    }
+    pub fn load() -> Self {
+        std::fs::read(data_dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn save(&self) {
+        if let Ok(b) = serde_json::to_vec_pretty(self) {
+            let _ = write_atomic(&data_dir().join("settings.json"), &b);
+        }
+    }
+}

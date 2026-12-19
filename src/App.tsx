@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'preact/hooks';
+import { useRoute } from './router';
+import { Icon, type IconName } from './icons';
+import { ready } from './store';
+import { Home } from './views/Home';
+import { Notes } from './views/Notes';
+import { Editor } from './views/Editor';
+import { AI } from './views/AI';
+import { SettingsView } from './views/Settings';
+import { Calendar } from './views/Calendar';
+import { Ramble } from './views/Ramble';
+
+const NAV: [string, string, IconName][] = [
+  ['home', 'Home', 'home'],
+  ['calendar', 'Calendar', 'cal'],
+  ['notes', 'Notes', 'notes'],
+  ['ai', 'AI', 'ai'],
+  ['settings', 'Settings', 'settings'],
+];
+
+export function App() {
+  const [r0 = 'home', r1, r2] = useRoute();
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => void ready.then(() => setLoaded(true)), []);
+  const section = r0 === 'note' ? 'notes' : r0 === 'ramble' ? 'calendar' : r0;
+
+  return (
+    <div class="app">
+      <nav class="nav">
+        {NAV.map(([id, label, icon]) => (
+          <a key={id} href={`#/${id}`} class={section === id ? 'on' : ''} aria-label={label}>
+            <Icon n={icon} />
+            <span>{label}</span>
+          </a>
+        ))}
+      </nav>
+      <main class={'main' + (r0 === 'ramble' ? '' : ' view-in')} key={r0 === 'note' ? 'note/' + r1 : r0}>
+        {!loaded ? null : r0 === 'note' && r1 ? (
+          <Editor key={r1} id={r1} />
+        ) : r0 === 'calendar' ? (
+          <Calendar key={r1 ?? ''} day={r1} add={r2 === 'add'} />
+        ) : r0 === 'ramble' ? (
+          <Ramble />
+        ) : r0 === 'notes' ? (
+          <Notes />
+        ) : r0 === 'ai' ? (
+          <AI />
+        ) : r0 === 'settings' ? (
+          <SettingsView />
+        ) : (
+          <Home />
+        )}
+      </main>
+    </div>
+  );
+}

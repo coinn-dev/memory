@@ -1,0 +1,226 @@
+//! Keeps Memory.exe up to date from the GitHub releases that `npm run release` publishes, with the same
+//! safety rules as the phone:
+//!  - The new exe is downloaded next to the running one, checked against its SHA-256, and swapped in
+//!    place (Windows lets a running exe be renamed). The old one stays as Memory.old.exe.
+//!  - A new version that crashes twice before it has ever run properly is swapped back, remembered as
+//!    bad, and never downloaded again.
+//!  - Once the new one has run properly on two separate starts (20 s each), the old copy is deleted.
+
+use crate::model::data_dir;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Lets the release script read this exe's version straight from the file.
+pub static MARKER: &str = concat!("MEMORY_EXE_VERSION=", env!("CARGO_PKG_VERSION"), ";");
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Health {
+    version: String,
+    /// Starts of this version that haven't yet run 20 s.
+    starts: u32,
+    /// Starts of this version that ran properly.
+    good: u32,
+    /// Crashes of this version.
+    crashes: u32,
+    cleaned: bool,
+    /// Versions that failed here: never installed again.
+    bad: Vec<String>,
+}
+
+fn path() -> PathBuf {
+    data_dir().join("update-health.json")
+}
+fn load() -> Health {
+    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn save(h: &Health) {
+    if let Ok(b) = serde_json::to_vec_pretty(h) {
+        let _ = crate::model::write_atomic(&path(), &b);
+    }
+}
+
+pub fn newer(a: &str, b: &str) -> bool {
+    let p = |v: &str| v.split('.').map(|x| x.trim().parse::<u64>().unwrap_or(0)).chain([0, 0, 0]).take(3).collect::<Vec<_>>();
+    p(a) > p(b)
+}
+
+fn exe() -> Option<PathBuf> {
+    std::env::current_exe().ok()
+}
+/// Memory.old.exe next to Memory.exe (whatever the exe is called).
+fn sibling(cur: &Path, tag: &str) -> PathBuf {
+    let stem = cur.file_stem().and_then(|s| s.to_str()).unwrap_or("Memory");
+    cur.with_file_name(format!("{stem}.{tag}.exe"))
+}
+
+/// Where update.json lives: baked in at build time, or worked out from release.config.json next to
+/// the exe (or one folder up, as in the project's release folder).
+pub fn update_url() -> Option<String> {
+    if let Some(u) = option_env!("MEMORY_UPDATE_URL") {
+        return Some(u.to_string());
+    }
+    let dir = exe()?.parent()?.to_path_buf();
+    [dir.join("release.config.json"), dir.parent()?.join("release.config.json")].iter().find_map(|p| {
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
+        Some(format!("https://github.com/{}/releases/latest/download/update.json", v["repo"].as_str()?))
+    })
+}
+
+/// At the start of the main window. Returns true when it swapped back to the previous exe and started
+/// it (this process should then quit).
+pub fn on_start() -> bool {
+    std::hint::black_box(MARKER);
+    let mut h = load();
+    if h.version != VERSION {
+        h = Health { version: VERSION.into(), bad: std::mem::take(&mut h.bad), ..Default::default() };
+    }
+    h.starts += 1;
+    save(&h);
+    if h.good > 0 || h.crashes < 2 {
+        return false;
+    }
+    let Some(cur) = exe() else { return false };
+    let old = sibling(&cur, "old");
+    if !old.exists() {
+        return false;
+    }
+    // This version keeps failing: put the previous one back.
+    let bad = sibling(&cur, "bad");
+    let _ = std::fs::remove_file(&bad);
+    if std::fs::rename(&cur, &bad).is_err() {
+        return false;
+    }
+    if std::fs::rename(&old, &cur).is_err() {
+        let _ = std::fs::rename(&bad, &cur);
+        return false;
+    }
+    h.bad.push(VERSION.into());
+    h.starts = 0;
+    h.crashes = 0;
+    save(&h);
+    std::process::Command::new(&cur).spawn().is_ok()
+}
+
+/// After the app has run fine for a while. Two good starts → the old copy is deleted.
+pub fn on_ready() {
+    let mut h = load();
+    if h.version != VERSION {
+        return;
+    }
+    h.good += 1;
+    h.starts = 0;
+    if h.good >= 2 && !h.cleaned {
+        if let Some(cur) = exe() {
+            let mut all_gone = true;
+            for tag in ["old", "bad", "new"] {
+                let p = sibling(&cur, tag);
+                if p.exists() && std::fs::remove_file(&p).is_err() {
+                    all_gone = false; // still running somewhere (the desk card): next time
+                }
+            }
+            h.cleaned = all_gone;
+        }
+    }
+    save(&h);
+}
+
+/// Looks for a newer exe and, if there is one, installs it for the next start. Ok(Some(version)) means
+/// "restart to use it".
+pub fn check() -> Result<Option<String>, String> {
+    let Some(url) = update_url() else { return Ok(None) };
+    let agent = crate::ai::agent();
+    let mut r = agent.get(&url).header("Cache-Control", "no-cache").call().map_err(|e| format!("Offline ({e})"))?;
+    if r.status().as_u16() != 200 {
+        return Ok(None);
+    }
+    let j: serde_json::Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap_or_default()).map_err(|_| "Bad update file".to_string())?;
+    let (Some(v), Some(link)) = (j["exe"].as_str(), j["exeUrl"].as_str()) else { return Ok(None) };
+    if !newer(v, VERSION) || load().bad.iter().any(|b| b == v) {
+        return Ok(None);
+    }
+    let cur = exe().ok_or("No exe")?;
+    let staged = sibling(&cur, "new");
+    let part = cur.with_extension("download");
+    let mut res = agent.get(link).call().map_err(|e| format!("Download failed ({e})"))?;
+    if res.status().as_u16() != 200 {
+        return Err(format!("Download failed ({})", res.status()));
+    }
+    let bytes = res.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
+    if let Some(want) = j["exeSha256"].as_str() {
+        let got = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>();
+        if !got.eq_ignore_ascii_case(want) {
+            return Err("The download was damaged; trying again later.".into());
+        }
+    }
+    if bytes.len() < 1_000_000 || &bytes[..2] != b"MZ" {
+        return Err("The download wasn't a Windows program.".into());
+    }
+    std::fs::write(&part, &bytes).map_err(|e| format!("Can't save the update here ({e})"))?;
+    let _ = std::fs::remove_file(&staged);
+    std::fs::rename(&part, &staged).map_err(|e| e.to_string())?;
+    // Swap: running exe → .old, new → exe name. Windows allows renaming a running program.
+    let old = sibling(&cur, "old");
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(&cur, &old).map_err(|e| format!("Can't replace Memory.exe ({e})"))?;
+    if let Err(e) = std::fs::rename(&staged, &cur) {
+        let _ = std::fs::rename(&old, &cur);
+        return Err(format!("Can't replace Memory.exe ({e})"));
+    }
+    Ok(Some(v.to_string()))
+}
+
+/// Starts the (new) exe and lets this one close.
+pub fn restart() {
+    if let Some(cur) = exe() {
+        let _ = std::process::Command::new(cur).spawn();
+    }
+}
+
+/* ---------- crash notes ---------- */
+
+fn crash_file() -> PathBuf {
+    data_dir().join("last-crash.txt")
+}
+
+/// Writes what went wrong to %APPDATA%\Memory\last-crash.txt (shown on the next start).
+pub fn catch_panics() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let thread = std::thread::current().name().unwrap_or("?").to_string();
+        let text = format!(
+            "Memory crash report\nWhen: {}\nApp: Memory.exe {VERSION}\nWindows: {}\nThread: {thread}\n\n{info}\n\n{bt}\n",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z"),
+            std::env::consts::OS
+        );
+        let _ = std::fs::write(crash_file(), text);
+        let mut h = load();
+        if h.version == VERSION {
+            h.crashes += 1;
+            save(&h);
+        }
+        prev(info);
+    }));
+}
+
+/// The last crash, once: it's marked as seen when read.
+pub fn take_crash() -> Option<String> {
+    let f = crash_file();
+    let text = std::fs::read_to_string(&f).ok()?;
+    let _ = std::fs::rename(&f, data_dir().join("last-crash.seen.txt"));
+    Some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_and_names() {
+        assert!(newer("1.3.0", "1.2.9") && newer("1.10.0", "1.9.9") && !newer("1.2.0", "1.2.0") && newer("2", "1.9.9"));
+        assert_eq!(sibling(Path::new("C:/x/Memory.exe"), "old"), Path::new("C:/x/Memory.old.exe"));
+    }
+}

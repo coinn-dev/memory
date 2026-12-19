@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_paper">#1E1B18</color>
+    <color name="w_sheet">#25211D</color>
+    <color name="w_ink">#ECE4D8</color>
+    <color name="w_mute">#8F857A</color>
+    <color name="w_line">#3A342D</color>
+    <color name="w_red">#C8463A</color>
+    <color name="w_red_dark">#A8382E</color>
+    <color name="w_on_red">#FBF3EA</color>
+    <color name="w_indigo">#84A2D8</color>
+    <color name="w_gold">#E0B443</color>
+    <color name="w_green">#74C088</color>
+    <color name="w_teal">#5CC3CD</color>
+    <color name="w_plum">#C889C0</color>
+    <color name="w_hl_sky">#1C2A3A</color>
+    <color name="w_hl_sage">#1F2A1D</color>
+    <color name="w_hl_rose">#37202A</color>
+    <color name="w_hl_sand">#322A1B</color>
+    <color name="w_hl_lilac">#282236</color>
+    <color name="w_hl_mint">#182E29</color>
+    <color name="w_hl_peach">#36261C</color>
+</resources>

@@ -1,0 +1,24 @@
+node_modules/
+dist/
+*.jks
+*.keystore
+.env*
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+release/
+desktop/target/
+*.tsbuildinfo
+android/keystore.properties
+netlify.site.json
+
+# Never in git: signing keys, sign-in client file, local builds and leftovers
+google-oauth.json
+*.p12
+desktop/*.exe
+*.old.exe
+*.bad.exe
+*.new.exe
+*.download
+memory-notes-*.md
+memory-backup-*.json

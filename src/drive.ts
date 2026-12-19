@@ -1,0 +1,104 @@
+import { native } from './native';
+
+/*
+ * Google Drive storage for sync: a hidden "app data" folder in the person's own Drive that only Memory
+ * can see (scope drive.appdata). Signing in happens natively on Android (Google's account sheet);
+ * access tokens last an hour and are renewed silently.
+ */
+
+const FILES = 'https://www.googleapis.com/drive/v3/files';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  createdTime?: string;
+}
+
+let plugin: any;
+async function auth() {
+  if (!native) throw new Error('Google sign-in works in the Android app and on the PC.');
+  if (!plugin) {
+    const { registerPlugin } = await import('@capacitor/core');
+    plugin = registerPlugin('GoogleAuth');
+  }
+  return plugin;
+}
+
+let cached: { token: string; exp: number } | null = null;
+
+/** Shows Google's sign-in sheet if needed. Returns the account's email when Google tells us. */
+export async function signIn(): Promise<string> {
+  const r = await (await auth()).authorize({ interactive: true });
+  cached = { token: r.accessToken, exp: Date.now() + 50 * 60e3 };
+  try {
+    const about = await call('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+    return (await about.json())?.user?.emailAddress ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export async function signOut() {
+  const t = cached?.token;
+  cached = null;
+  try {
+    await (await auth()).signOut();
+  } catch {}
+  if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(() => {});
+}
+
+async function token(): Promise<string> {
+  if (cached && cached.exp > Date.now()) return cached.token;
+  try {
+    const r = await (await auth()).authorize({ interactive: false });
+    cached = { token: r.accessToken, exp: Date.now() + 50 * 60e3 };
+    return r.accessToken;
+  } catch (e: any) {
+    const err = new Error(/consent|resolution|sign/i.test(String(e?.message)) ? 'Google needs you to sign in again (Settings → Sync).' : 'Google sign-in: ' + (e?.message ?? e));
+    (err as any).signin = true;
+    throw err;
+  }
+}
+
+/** One Drive request, renewing the token once if Google says it expired. */
+async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+  const r = await fetch(url, { ...init, cache: 'no-store', headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await token()}` } });
+  if (r.status === 401 && retry) {
+    cached = null;
+    return call(url, init, false);
+  }
+  if (!r.ok && r.status !== 404) throw new Error(`Google Drive ${r.status}`);
+  return r;
+}
+
+const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+/** Files in the app folder with this exact name (oldest first), or whose name starts with `prefix*`. */
+export async function list(name: string): Promise<DriveFile[]> {
+  const cond = name.endsWith('*') ? `name contains '${q(name.slice(0, -1))}'` : `name = '${q(name)}'`;
+  const url = `${FILES}?spaces=appDataFolder&pageSize=200&orderBy=createdTime&fields=files(id,name,createdTime)&q=${encodeURIComponent(cond + ' and trashed = false')}`;
+  return (await (await call(url)).json()).files ?? [];
+}
+
+export async function read(id: string): Promise<string> {
+  const r = await call(`${FILES}/${id}?alt=media`);
+  return r.status === 404 ? '' : r.text();
+}
+
+export async function create(name: string, text: string): Promise<string> {
+  const b = 'memory' + Math.random().toString(36).slice(2);
+  const body =
+    `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: ['appDataFolder'] })}\r\n` +
+    `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${text}\r\n--${b}--`;
+  const r = await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body });
+  return (await r.json()).id;
+}
+
+export async function update(id: string, text: string) {
+  await call(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: text });
+}
+
+export async function remove(id: string) {
+  await call(`${FILES}/${id}`, { method: 'DELETE' });
+}

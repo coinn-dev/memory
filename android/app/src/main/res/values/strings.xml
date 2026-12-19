@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Memory</string>
+    <string name="title_activity_main">Memory</string>
+    <string name="package_name">app.memory.notes</string>
+    <string name="custom_url_scheme">app.memory.notes</string>
+    <string name="widget_name">Memory · To do</string>
+    <string name="widget_description">Today and the next days, a small month and your spare notes. Tick things off right on the home screen.</string>
+</resources>

@@ -1,0 +1,156 @@
+// One command release: builds the web app, the signed APK and the OTA bundle on this PC, then publishes
+// them as a GitHub release. Installed phones find it by themselves and update quietly.
+//
+//   npm run release              build + publish
+//   npm run release -- --local   build only (nothing published)
+//
+// First time only: installs GitHub's command-line tool if it's missing, opens a browser to sign in to
+// GitHub, and creates a public project "memory-updates" that holds ONLY the downloads (no source code,
+// no notes). Its address is remembered in release.config.json.
+//
+// Web-only change: just run it (the web version goes up by itself). Native/Android change: also bump
+// "nativeVersion" in package.json, and phones are offered the new APK.
+import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..');
+process.chdir(root);
+const local = process.argv.includes('--local');
+const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+const { nativeVersion } = pkg;
+const run = (cmd, env = {}, cwd = root) => execSync(cmd, { stdio: 'inherit', cwd, env: { ...process.env, ...env } });
+const quiet = (cmd) => execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const ok = (cmd) => {
+  try {
+    quiet(cmd);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// 1. Where updates live: a public GitHub project that only holds release downloads.
+const cfgFile = 'release.config.json';
+let cfg = existsSync(cfgFile) ? JSON.parse(readFileSync(cfgFile, 'utf8')) : {};
+
+function ghPath() {
+  if (ok('gh --version')) return 'gh';
+  const exe = join(process.env.ProgramFiles ?? 'C:/Program Files', 'GitHub CLI', 'gh.exe');
+  if (existsSync(exe)) return `"${exe}"`;
+  console.log('\nInstalling GitHub CLI (one time)…');
+  run('winget install --id GitHub.cli -e --source winget --accept-package-agreements --accept-source-agreements');
+  if (existsSync(exe)) return `"${exe}"`;
+  throw new Error('GitHub CLI was installed. Close this window, open PowerShell again in this folder, and run npm run release again.');
+}
+
+let gh = '';
+if (!local) {
+  gh = ghPath();
+  if (!ok(`${gh} auth status`)) {
+    console.log('\nSigning in to GitHub (one time). Press Enter, then approve in the browser with the code shown here.');
+    run(`${gh} auth login --hostname github.com --git-protocol https --web`);
+  }
+  if (!cfg.repo) {
+    const owner = quiet(`${gh} api user --jq .login`);
+    const repo = `${owner}/memory-updates`;
+    if (!ok(`${gh} repo view ${repo}`)) {
+      run(`${gh} repo create ${repo} --public --add-readme --description "Downloads and automatic updates for the Memory app. No source code or personal data."`);
+    }
+    cfg = { repo };
+    writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
+    console.log(`Updates will be published to https://github.com/${repo}/releases`);
+  }
+}
+const latest = cfg.repo ? `https://github.com/${cfg.repo}/releases/latest/download` : '';
+const updateUrl = latest ? `${latest}/update.json` : '';
+if (!updateUrl) console.log('\n(No update address yet: this build won\'t look for updates. Run npm run release once without --local.)');
+
+// 1b. Every published release needs a newer web version than the one phones already have.
+let version = pkg.version;
+const n = (v) => String(v).split('.').map(Number);
+const cmp = (a, b) => n(a)[0] - n(b)[0] || n(a)[1] - n(b)[1] || n(a)[2] - n(b)[2];
+if (!local && updateUrl) {
+  try {
+    const live = await (await fetch(updateUrl, { cache: 'no-store' })).json();
+    if (live?.version && cmp(version, live.version) <= 0) {
+      const [a, b, c] = n(live.version);
+      version = `${a}.${b}.${c + 1}`;
+      pkg.version = version;
+      writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+      console.log(`Web version raised to ${version} (phones have ${live.version}).`);
+    }
+  } catch {
+    // nothing published yet
+  }
+}
+
+// 2. Web build, with the update address baked in
+run('npm run build', { VITE_UPDATE_URL: updateUrl });
+
+// 3. Signed APK (Java + Android SDK from Android Studio)
+const jdk = process.env.JAVA_HOME || join(homedir(), '.jdks', 'jbr-21.0.11');
+const sdk = process.env.ANDROID_HOME || join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk');
+const props = Object.fromEntries(
+  readFileSync('android/keystore.properties', 'utf8').split(/\r?\n/).filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+);
+const [ma, mi, pa] = n(nativeVersion);
+run('npx cap sync android');
+run(`"${join(root, 'android', 'gradlew.bat')}" assembleRelease --no-daemon -q`, {
+  JAVA_HOME: jdk,
+  ANDROID_HOME: sdk,
+  VERSION_NAME: nativeVersion,
+  VERSION_CODE: String(ma * 10000 + mi * 100 + pa),
+  KEYSTORE_FILE: join(root, 'android', props.storeFile),
+  KEYSTORE_PASSWORD: props.storePassword,
+  KEY_ALIAS: props.keyAlias,
+  KEY_PASSWORD: props.keyPassword,
+}, join(root, 'android'));
+mkdirSync('release', { recursive: true });
+const apk = `release/Memory-${nativeVersion}.apk`;
+copyFileSync('android/app/build/outputs/apk/release/app-release.apk', apk);
+// Keep the name map that turns a crash report from this build back into readable code.
+const map = 'android/app/build/outputs/mapping/release/mapping.txt';
+if (existsSync(map)) copyFileSync(map, `release/mapping-${nativeVersion}.txt`);
+
+// 4. OTA bundle (zip of the web build) + update.json
+const out = 'release/publish';
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+const zip = `bundle-${version}.zip`;
+const files = readdirSync('dist').map((f) => `"${f}"`).join(' ');
+const tar = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
+run(`"${tar}" -a -c -f "${join(root, out, zip)}" ${files}`, {}, join(root, 'dist')); // Windows tar: zip with forward-slash paths
+copyFileSync(apk, `${out}/Memory.apk`);
+if (existsSync('release/Memory.exe')) copyFileSync('release/Memory.exe', `${out}/Memory.exe`);
+const tag = `v${version}`;
+const here = cfg.repo ? `https://github.com/${cfg.repo}/releases/download/${tag}` : '';
+// The PC app updates itself too: its version is read from inside Memory.exe (so a stale exe is never offered).
+const pc = {};
+if (existsSync(`${out}/Memory.exe`)) {
+  const bin = readFileSync(`${out}/Memory.exe`);
+  const m = /MEMORY_EXE_VERSION=([0-9.]+);/.exec(bin.toString('latin1'));
+  if (m) Object.assign(pc, { exe: m[1], exeUrl: `${here}/Memory.exe`, exeSha256: createHash('sha256').update(bin).digest('hex') });
+}
+writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, native: nativeVersion, apk: `${here}/Memory.apk`, ...pc }, null, 2));
+
+if (local) {
+  console.log(`\nBuilt ${apk} and the OTA bundle ${version} (not published).`);
+} else {
+  // 5. Publish: one release per version; "latest" is what phones read.
+  const assets = readdirSync(out).map((f) => `"${join(out, f)}"`).join(' ');
+  if (ok(`${gh} release view ${tag} --repo ${cfg.repo}`)) run(`${gh} release delete ${tag} --repo ${cfg.repo} --yes --cleanup-tag`);
+  run(`${gh} release create ${tag} ${assets} --repo ${cfg.repo} --title "Memory ${version}" --notes "Web ${version} · Android ${nativeVersion}. Installed apps update by themselves." --latest`);
+  // Tidy up: keep the last 5 releases online (phones only ever read the latest).
+  try {
+    const tags = JSON.parse(quiet(`${gh} release list --repo ${cfg.repo} --limit 100 --json tagName,createdAt`))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(5)
+      .map((r) => r.tagName);
+    for (const t of tags) quiet(`${gh} release delete ${t} --repo ${cfg.repo} --yes --cleanup-tag`);
+  } catch {}
+  console.log(`\nReleased ${version}. Phones update by themselves.`);
+  console.log(`First install on a new phone: https://github.com/${cfg.repo}/releases/latest/download/Memory.apk`);
+}

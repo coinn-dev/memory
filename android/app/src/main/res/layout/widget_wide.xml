@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/w_bg"
+    android:clipToOutline="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/tabs"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="4dp">
+
+                <TextView
+                    android:id="@+id/tab_day"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="serif"
+                    android:gravity="center_vertical"
+                    android:paddingEnd="14dp"
+                    android:text="日 Day"
+                    android:textColor="@color/w_ink"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tab_month"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="serif"
+                    android:gravity="center_vertical"
+                    android:paddingEnd="14dp"
+                    android:text="月 Month"
+                    android:textColor="@color/w_mute"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/btn_mic"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:contentDescription="Ramble"
+                    android:padding="9dp"
+                    android:src="@drawable/w_mic" />
+
+                <ImageView
+                    android:id="@+id/btn_add"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:contentDescription="Add"
+                    android:padding="9dp"
+                    android:src="@drawable/w_add" />
+            </LinearLayout>
+
+        <ImageView
+            android:id="@+id/page"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="6dp"
+            android:layout_weight="1"
+            android:contentDescription="Today"
+            android:scaleType="fitCenter" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/listbox"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.05" android:paddingTop="8dp">
+
+            <ListView
+                android:id="@+id/list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:paddingBottom="8dp"
+                android:scrollbars="none" />
+
+            <TextView
+                android:id="@+id/empty"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:padding="16dp"
+                android:text="Open Memory once to fill this in."
+                android:textColor="@color/w_mute"
+                android:textSize="13sp" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>
