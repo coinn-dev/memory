@@ -33,7 +33,27 @@ const newer = (a: string, b: string) => {
 
 let ready: Update | null = null;
 
+// The latest check's result, for the update bar (views/UpdateBar.tsx).
+let latest: Update = { state: 'none' };
+const subs = new Set<(u: Update) => void>();
+export const lastUpdate = () => latest;
+export function onUpdate(f: (u: Update) => void) {
+  subs.add(f);
+  return () => void subs.delete(f);
+}
+const tell = (u: Update) => {
+  if (u.state === 'apk' || u.state === 'ready' || latest.state === 'apk' || latest.state === 'ready') {
+    if (u.state !== 'error') latest = u;
+  }
+  subs.forEach((f) => f(latest));
+  return u;
+};
+
 export async function checkUpdate(): Promise<Update> {
+  return tell(await check());
+}
+
+async function check(): Promise<Update> {
   if (!native) {
     await (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {});
     return { state: 'web' };
@@ -113,7 +133,15 @@ export async function startOta() {
     }
   } catch {}
   await CapacitorUpdater.notifyAppReady(); // tells the updater this bundle booted fine (else it rolls back)
-  setTimeout(checkUpdate, 5000);
+  // Check by itself: soon after start, then whenever Memory is opened again (at most every 3 hours).
+  let last = 0;
+  const auto = () => {
+    if (Date.now() - last < 3 * 3600e3) return;
+    last = Date.now();
+    checkUpdate();
+  };
+  setTimeout(auto, 5000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && auto());
 }
 
 /**

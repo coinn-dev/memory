@@ -236,7 +236,7 @@ async function gistRound() {
 export async function googleSignIn() {
   const email = await drive.signIn();
   setSettings({ google: true, googleEmail: email, syncError: '', backupDay: '' });
-  await syncNow();
+  syncNow(); // in the background: signing in is done once Google said yes
 }
 
 export async function googleSignOut() {

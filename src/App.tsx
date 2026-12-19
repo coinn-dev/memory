@@ -9,6 +9,7 @@ import { AI } from './views/AI';
 import { SettingsView } from './views/Settings';
 import { Calendar } from './views/Calendar';
 import { Ramble } from './views/Ramble';
+import { UpdateBar } from './views/UpdateBar';
 
 const NAV: [string, string, IconName][] = [
   ['home', 'Home', 'home'],
@@ -51,6 +52,7 @@ export function App() {
           <Home />
         )}
       </main>
+      <UpdateBar />
     </div>
   );
 }

@@ -19,7 +19,9 @@ let plugin: any;
 async function auth() {
   if (!native) throw new Error('Google sign-in works in the Android app and on the PC (not on iPhone yet).');
   if (!plugin) {
-    const { registerPlugin } = await import('@capacitor/core');
+    const { registerPlugin, Capacitor } = await import('@capacitor/core');
+    // Older installs of the app don't have Google sign-in inside yet: only a new APK adds it.
+    if (!Capacitor.isPluginAvailable('GoogleAuth')) throw new Error('Google sign-in needs the newer Memory app. Install the update first (the bar at the bottom, or Settings → Updates).');
     plugin = registerPlugin('GoogleAuth');
   }
   return plugin;
@@ -29,7 +31,12 @@ let cached: { token: string; exp: number } | null = null;
 
 /** Shows Google's sign-in sheet if needed. Returns the account's email when Google tells us. */
 export async function signIn(): Promise<string> {
-  const r = await (await auth()).authorize({ interactive: true });
+  const p = await auth();
+  // Never leave the button stuck on "Signing in…": give up after 2 minutes with a reason.
+  const r: any = await Promise.race([
+    p.authorize({ interactive: true }),
+    new Promise((_, no) => setTimeout(() => no(new Error("Google didn't answer. Check your connection and try again.")), 120e3)),
+  ]);
   cached = { token: r.accessToken, exp: Date.now() + 50 * 60e3 };
   try {
     const about = await call('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');

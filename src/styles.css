@@ -470,3 +470,10 @@ details.adv[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-out
 .pencil button:hover { color: var(--fg); }
 .swatch.more-inks { border: 1.5px dashed var(--line); color: var(--mute); font-size: 18px; }
 details.more { margin-top: 28px; }
+
+/* update waiting: same quiet bar as safe mode */
+.update-bar { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 50; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 13px; animation: rise var(--t-slow) var(--ease-out) backwards; }
+.update-bar span { flex: 1; }
+.update-bar button { background: var(--bg); color: var(--fg); border: 0; border-radius: 7px; padding: 6px 12px; font: inherit; font-weight: 600; }
+.update-bar button.x { background: none; color: var(--bg); opacity: 0.6; padding: 6px 8px; font-size: 16px; }
+@media (min-width: 900px) { .update-bar { left: auto; width: 360px; bottom: 16px; } }

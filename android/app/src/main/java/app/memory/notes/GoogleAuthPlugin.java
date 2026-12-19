@@ -31,12 +31,13 @@ public class GoogleAuthPlugin extends Plugin {
 
     private ActivityResultLauncher<IntentSenderRequest> launcher;
     private PluginCall pending;
+    private boolean sheetOpen; // Google's account sheet is showing for `pending`
 
     @Override
     public void load() {
+        try {
         launcher = getActivity().registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), res -> {
-            PluginCall c = pending;
-            pending = null;
+            PluginCall c = take();
             if (c == null) return;
             try {
                 if (res.getResultCode() != Activity.RESULT_OK || res.getData() == null) {
@@ -49,11 +50,15 @@ public class GoogleAuthPlugin extends Plugin {
                 c.reject(explain(e));
             }
         });
+        } catch (Throwable e) {
+            launcher = null; // too late to register here: fall back to the plain activity result + resume check
+        }
     }
 
     @PluginMethod
     public void authorize(PluginCall call) {
         final boolean interactive = Boolean.TRUE.equals(call.getBoolean("interactive", false));
+        CrashReport.mark(getContext(), interactive ? "google sign-in" : "google token");
         try {
             AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
             Identity.getAuthorizationClient(getActivity())
@@ -70,9 +75,13 @@ public class GoogleAuthPlugin extends Plugin {
                                 call.reject("Google didn't offer a sign-in screen");
                                 return;
                             }
-                            if (pending != null) pending.reject("Sign-in was replaced");
+                            PluginCall old = take();
+                            if (old != null) old.reject("Sign-in was replaced");
                             pending = call;
-                            launcher.launch(new IntentSenderRequest.Builder(pi.getIntentSender()).build());
+                            sheetOpen = true;
+                            CrashReport.mark(getContext(), "google sheet");
+                            if (launcher != null) launcher.launch(new IntentSenderRequest.Builder(pi.getIntentSender()).build());
+                            else getActivity().startIntentSenderForResult(pi.getIntentSender(), 7311, null, 0, 0, 0);
                         } else {
                             done(call, r);
                         }
@@ -84,6 +93,45 @@ public class GoogleAuthPlugin extends Plugin {
         } catch (Throwable e) {
             call.reject(explain(e));
         }
+    }
+
+    private synchronized PluginCall take() {
+        PluginCall c = pending;
+        pending = null;
+        sheetOpen = false;
+        return c;
+    }
+
+    /**
+     * Back from Google's sheet. The sheet's own answer doesn't always find its way back (Android can
+     * rebuild the screen meanwhile), so ask Google again, quietly: if access was allowed it now comes
+     * straight back; if not, the person closed the sheet. Either way "Signing in…" never hangs.
+     */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (pending == null || !sheetOpen) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (pending == null) return; // the sheet's answer arrived first
+            try {
+                AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
+                Identity.getAuthorizationClient(getActivity())
+                    .authorize(req)
+                    .addOnSuccessListener(r -> {
+                        PluginCall c = take();
+                        if (c == null) return;
+                        if (r.hasResolution()) c.reject("Sign-in was cancelled");
+                        else done(c, r);
+                    })
+                    .addOnFailureListener(e -> {
+                        PluginCall c = take();
+                        if (c != null) c.reject(explain(e));
+                    });
+            } catch (Throwable e) {
+                PluginCall c = take();
+                if (c != null) c.reject(explain(e));
+            }
+        }, 1500);
     }
 
     /** Nothing to clear on the device: the app revokes the token with Google and forgets it. */
