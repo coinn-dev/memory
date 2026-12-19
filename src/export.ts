@@ -1,5 +1,5 @@
 import { all } from './store';
-import { native } from './native';
+import { android as native } from './native'; // share sheet: Android plugin
 
 /** All notes as plain Markdown: titles, text, checklists (ticked or not) and dates. */
 export function notesAsText(): string {

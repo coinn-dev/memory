@@ -28,7 +28,7 @@ export default defineConfig({
   plugins: [preact(), tinySW()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __NATIVE_VERSION__: JSON.stringify(pkg.nativeVersion),
+    __NATIVE_VERSION__: JSON.stringify(pkg.version), // one number for everything
   },
   build: {
     target: 'es2022',

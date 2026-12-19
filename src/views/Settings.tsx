@@ -4,8 +4,8 @@ import { listModels } from '../gemini';
 import { backups, googleSignIn, googleSignOut, restore, syncNow, syncOn } from '../sync';
 import { merge, raw } from '../store';
 import { requestNotify } from '../reminders';
-import { applyNow, checkUpdate, nativeVersion, version, type Update } from '../ota';
-import { native } from '../native';
+import { applyNow, checkUpdate, version, type Update } from '../ota';
+import { android, native } from '../native';
 import { notesAsText, shareText } from '../export';
 import { ago } from '../time';
 import { CalendarSettings } from './CalendarSettings';
@@ -106,7 +106,7 @@ export function SettingsView() {
             <div class="row">
               <button
                 class="google"
-                disabled={!native || signing}
+                disabled={!android || signing}
                 onClick={async () => {
                   setSigning(true);
                   try {
@@ -121,7 +121,7 @@ export function SettingsView() {
                 {signing ? 'Signing in…' : 'Sign in with Google'}
               </button>
             </div>
-            {!native && <p class="faint">Google sign-in works in the Android app and on the PC.</p>}
+            {!android && <p class="faint">Google sign-in works in the Android app and on the PC. On an iPhone, use the GitHub sync under Advanced.</p>}
             {msg.g && <p class="late">{msg.g}</p>}
           </>
         )}
@@ -281,8 +281,7 @@ export function SettingsView() {
         <section>
           <h2>Updates</h2>
           <p class="faint">
-            Version {version}
-            {native && ` · app ${nativeVersion}`}
+            Memory {version}. Updates install by themselves.
           </p>
           {native && <Field label="Update manifest URL" k="updateUrl" placeholder="https://…/update.json" />}
           <div class="row">

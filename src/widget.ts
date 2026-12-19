@@ -1,4 +1,4 @@
-import { native } from './native';
+import { android as native } from './native'; // the widget is Android-only
 import { mark } from './diag';
 import { all, colorOf, subscribe, toggleItem } from './store';
 import { calPrefs, entries, gist, subscribeCal, type Entry } from './cal';
