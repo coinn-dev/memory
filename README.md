@@ -1,5 +1,61 @@
 # Memory
 
+A quiet notes app and paper calendar for Android and Windows. Your day on one page, your notes on every device.
+
+**Download the latest version**
+
+| | |
+|---|---|
+| **Android phone** | [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) |
+| **Windows PC** | [Memory.exe](https://github.com/coinn-dev/memory/releases/latest/download/Memory.exe) |
+
+All versions: [Releases](https://github.com/coinn-dev/memory/releases)
+
+---
+
+## Install on Android
+
+1. On your phone, open the **Memory.apk** link above. Chrome downloads it.
+2. Tap the download when it finishes (or find it in **Files → Downloads**).
+3. If Android asks, allow **Install unknown apps** for Chrome (or Files), then go back.
+4. Tap **Install**, then **Open**.
+
+Android may show a Play Protect message because Memory isn't from the Play Store. Choose **Install anyway**.
+
+**Add the widget:** long-press an empty spot on your home screen → **Widgets** → **Memory**, and drag it out. Tap **日 Day / 月 Month** on it to switch between today's page and the month.
+
+**Updates:** Memory updates itself quietly in the background. When a bigger update needs Android's permission, the app shows **"new version, tap to install"**. Your notes stay.
+
+## Install on Windows
+
+1. Download **Memory.exe** from the link above.
+2. Move it to a folder of its own that you'll keep, for example `Documents\Memory`. (Memory updates itself in that folder.)
+3. Double-click it. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. This appears because the app isn't signed by a big publisher.
+
+**Optional:** in Memory's **Settings → Wallpaper**, choose **On** to put the paper calendar on your desktop. It keeps itself current and starts with Windows.
+
+**Updates:** Memory checks for new versions by itself. When one has downloaded, a **Restart for 1.x** button appears in the side menu.
+
+## Sync your notes between devices
+
+Open **Settings → Sync** on each device and sign in the same way on all of them. Your notes then stay in step on every phone and PC, even when the others are switched off. Each device also keeps a full copy and works offline.
+
+Two devices can't overwrite each other's work: if you change the same note in two places before they sync, the newer version wins and the other is kept as a **"(conflict copy)"** note.
+
+## Your notes are yours
+
+- There are no accounts with us and no servers of ours. Notes stay on your devices, plus your own sync storage if you turn sync on.
+- **Export as text** (phone: **Settings → More settings → Data**; PC: **Settings → Data**) saves every note as plain text you can keep anywhere.
+- This project holds the app's code and downloads. It never contains anyone's notes or data.
+
+## If something goes wrong
+
+If Memory ever stops unexpectedly, it shows a **crash report** the next time it opens, with a **Copy** button. The report contains no notes.
+
+---
+
+## For developers
+
 A hyper‑minimal, offline‑first notes app. Five places: **Home · Calendar · Notes · AI · Settings**.
 
 - **Any list type**: text, checklist, bullets, numbered. Switch between them anytime and content converts.
@@ -23,7 +79,7 @@ A hyper‑minimal, offline‑first notes app. Five places: **Home · Calendar ·
 **Weight:** ~16.6 KB JS + 2.3 KB CSS gzipped. Preact, raw IndexedDB, a 1 KB generated service worker,
 system fonts, inline SVG icons. Native plugins are loaded lazily and only inside the APK.
 
-## Develop
+### Develop
 
 ```sh
 npm install
@@ -31,7 +87,7 @@ npm run dev        # http://localhost:5173
 npm run build      # → dist/
 ```
 
-## Set up the app
+### Set up the app
 
 1. **Gemini**: get a key at <https://aistudio.google.com/apikey> → Settings → AI. "Test key & load models" lists the models you can use (the default is `gemini-flash-latest`).
 2. **Sync**: Settings → Sync → Sign in with Google, on each device. (One-time developer setup: a Google Cloud project with the Drive API, an Android OAuth client for `app.memory.notes` + the release key's SHA-1, and a Desktop OAuth client saved as `google-oauth.json` in this folder; the desktop build bakes it in.)
@@ -42,10 +98,11 @@ npm run build      # → dist/
    also drop `.ics` files onto the window. Google Keep has no API for personal accounts, so it can't be connected.
 5. **Wallpaper** (PC): Settings → Wallpaper → On (Preview shows it first).
 
-## Release: APK + OTA (GitHub Releases)
+### Release: APK + OTA (GitHub Releases)
 
-Everything builds on this PC (Android Studio's Java + SDK) and is published as a release of a small public
-GitHub project, `<you>/memory-updates`, that holds only the downloads (no source code, no notes).
+Everything builds on this PC (Android Studio's Java + SDK) and is published as a release of this project
+(`coinn-dev/memory`). Older installs read `coinn-dev/memory-updates`, so each release is copied there too
+(`mirror` in `release.config.json`); drop it once every device is on a newer version.
 
 ```sh
 npm run release              # build web + signed APK + OTA bundle, publish a GitHub release
@@ -57,7 +114,7 @@ the project (saved in `release.config.json`). Each release has `update.json`, `b
 and `Memory.exe`; phones read `releases/latest/download/update.json`. The last 5 releases are kept.
 
 - **Phone, first time:** install `release/Memory-<nativeVersion>.apk` from a build that knows the address
-  (any build after the first published release), or open `https://github.com/<you>/memory-updates/releases/latest/download/Memory.apk`.
+  (any build after the first published release), or open `https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk`.
 - **Updates:** just `npm run release` (the web version goes up by itself). Phones download the new bundle in the
   background and apply it the next time the app is reopened. A version that fails to start rolls back and is never
   downloaded again; older versions are deleted from the phone once the new one has run properly twice.
@@ -66,7 +123,7 @@ and `Memory.exe`; phones read `releases/latest/download/update.json`. The last 5
 **Signing key:** `android/memory-release.jks` + `android/keystore.properties`. Back them up somewhere safe (not git):
 lose them and phones must uninstall (losing local notes not yet synced) before a new APK installs.
 
-## Windows .exe (native)
+### Windows .exe (native)
 
 `desktop/` is a separate **native Rust app** (egui). No browser engine and no web content: it draws its own UI
 on the GPU and uses Windows' own fonts (Segoe UI) and TLS (SChannel), so nothing heavy is bundled.
@@ -85,11 +142,11 @@ Tip: keep Rust's multi‑GB build folder out of OneDrive:
 Notes live in `%APPDATA%\Memory\notes.json`. Reminders show as Windows notifications while the app is open.
 Import a backup by dropping the `.json` file onto the window. `npm run release` also publishes it at `<site>/downloads/Memory.exe`.
 
-## Web (PWA)
+### Web (PWA)
 
-The Netlify site is also the web app: open it in Chrome/Edge → Install. It works fully offline after the first visit.
+`npm run build` makes a web version in `dist/` that can be hosted anywhere and installed from Chrome/Edge. It works offline after the first visit.
 
-## Layout
+### Layout
 
 ```
 src/

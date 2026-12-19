@@ -1,3 +1,4 @@
 {
-  "repo": "coinn-dev/memory-updates"
+  "repo": "coinn-dev/memory",
+  "mirror": ["coinn-dev/memory-updates"]
 }

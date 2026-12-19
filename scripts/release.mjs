@@ -4,9 +4,9 @@
 //   npm run release              build + publish
 //   npm run release -- --local   build only (nothing published)
 //
-// First time only: installs GitHub's command-line tool if it's missing, opens a browser to sign in to
-// GitHub, and creates a public project "memory-updates" that holds ONLY the downloads (no source code,
-// no notes). Its address is remembered in release.config.json.
+// Releases go to the project in release.config.json ("repo", public, so phones can download). "mirror"
+// lists older addresses that installed apps may still read; each release is copied there too.
+// First time only: installs GitHub's command-line tool if it's missing and opens a browser to sign in.
 //
 // Web-only change: just run it (the web version goes up by itself). Native/Android change: also bump
 // "nativeVersion" in package.json, and phones are offered the new APK.
@@ -55,9 +55,9 @@ if (!local) {
   }
   if (!cfg.repo) {
     const owner = quiet(`${gh} api user --jq .login`);
-    const repo = `${owner}/memory-updates`;
+    const repo = `${owner}/memory`;
     if (!ok(`${gh} repo view ${repo}`)) {
-      run(`${gh} repo create ${repo} --public --add-readme --description "Downloads and automatic updates for the Memory app. No source code or personal data."`);
+      run(`${gh} repo create ${repo} --public --add-readme --description "Memory: a quiet notes app and paper calendar for Android and Windows."`);
     }
     cfg = { repo };
     writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
@@ -73,17 +73,20 @@ let version = pkg.version;
 const n = (v) => String(v).split('.').map(Number);
 const cmp = (a, b) => n(a)[0] - n(b)[0] || n(a)[1] - n(b)[1] || n(a)[2] - n(b)[2];
 if (!local && updateUrl) {
-  try {
-    const live = await (await fetch(updateUrl, { cache: 'no-store' })).json();
-    if (live?.version && cmp(version, live.version) <= 0) {
-      const [a, b, c] = n(live.version);
-      version = `${a}.${b}.${c + 1}`;
-      pkg.version = version;
-      writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-      console.log(`Web version raised to ${version} (phones have ${live.version}).`);
-    }
-  } catch {
-    // nothing published yet
+  // the newest version any installed app could have (the main address and the older ones)
+  let live = '0.0.0';
+  for (const repo of [cfg.repo, ...(cfg.mirror ?? [])]) {
+    try {
+      const v = (await (await fetch(`https://github.com/${repo}/releases/latest/download/update.json`, { cache: 'no-store' })).json())?.version;
+      if (v && cmp(v, live) > 0) live = v;
+    } catch {}
+  }
+  if (cmp(version, live) <= 0 && live !== '0.0.0') {
+    const [a, b, c] = n(live);
+    version = `${a}.${b}.${c + 1}`;
+    pkg.version = version;
+    writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+    console.log(`Web version raised to ${version} (phones have ${live}).`);
   }
 }
 
@@ -124,7 +127,14 @@ const files = readdirSync('dist').map((f) => `"${f}"`).join(' ');
 const tar = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
 run(`"${tar}" -a -c -f "${join(root, out, zip)}" ${files}`, {}, join(root, 'dist')); // Windows tar: zip with forward-slash paths
 copyFileSync(apk, `${out}/Memory.apk`);
-if (existsSync('release/Memory.exe')) copyFileSync('release/Memory.exe', `${out}/Memory.exe`);
+// The newest PC build in release/ (Memory.exe or Memory-X.Y.Z.exe), by the version written inside it.
+const exeVersion = (f) => /MEMORY_EXE_VERSION=([0-9.]+);/.exec(readFileSync(f).toString('latin1'))?.[1];
+const exes = readdirSync('release')
+  .filter((f) => /^Memory(-[0-9.]+)?\.exe$/.test(f))
+  .map((f) => ({ f: `release/${f}`, v: exeVersion(`release/${f}`) }))
+  .filter((x) => x.v)
+  .sort((a, b) => cmp(b.v, a.v));
+if (exes.length) copyFileSync(exes[0].f, `${out}/Memory.exe`);
 const tag = `v${version}`;
 const here = cfg.repo ? `https://github.com/${cfg.repo}/releases/download/${tag}` : '';
 // The PC app updates itself too: its version is read from inside Memory.exe (so a stale exe is never offered).
@@ -139,18 +149,20 @@ writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zi
 if (local) {
   console.log(`\nBuilt ${apk} and the OTA bundle ${version} (not published).`);
 } else {
-  // 5. Publish: one release per version; "latest" is what phones read.
+  // 5. Publish: one release per version; "latest" is what phones read. Older addresses get a copy.
   const assets = readdirSync(out).map((f) => `"${join(out, f)}"`).join(' ');
-  if (ok(`${gh} release view ${tag} --repo ${cfg.repo}`)) run(`${gh} release delete ${tag} --repo ${cfg.repo} --yes --cleanup-tag`);
-  run(`${gh} release create ${tag} ${assets} --repo ${cfg.repo} --title "Memory ${version}" --notes "Web ${version} · Android ${nativeVersion}. Installed apps update by themselves." --latest`);
-  // Tidy up: keep the last 5 releases online (phones only ever read the latest).
-  try {
-    const tags = JSON.parse(quiet(`${gh} release list --repo ${cfg.repo} --limit 100 --json tagName,createdAt`))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(5)
-      .map((r) => r.tagName);
-    for (const t of tags) quiet(`${gh} release delete ${t} --repo ${cfg.repo} --yes --cleanup-tag`);
-  } catch {}
+  for (const repo of [cfg.repo, ...(cfg.mirror ?? [])]) {
+    if (ok(`${gh} release view ${tag} --repo ${repo}`)) run(`${gh} release delete ${tag} --repo ${repo} --yes --cleanup-tag`);
+    run(`${gh} release create ${tag} ${assets} --repo ${repo} --title "Memory ${version}" --notes "Web ${version} · Android ${nativeVersion}. Installed apps update by themselves." --latest`);
+    // Tidy up: keep the last 5 releases online (phones only ever read the latest).
+    try {
+      const tags = JSON.parse(quiet(`${gh} release list --repo ${repo} --limit 100 --json tagName,createdAt`))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(5)
+        .map((r) => r.tagName);
+      for (const t of tags) quiet(`${gh} release delete ${t} --repo ${repo} --yes --cleanup-tag`);
+    } catch {}
+  }
   console.log(`\nReleased ${version}. Phones update by themselves.`);
   console.log(`First install on a new phone: https://github.com/${cfg.repo}/releases/latest/download/Memory.apk`);
 }
