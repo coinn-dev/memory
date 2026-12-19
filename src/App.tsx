@@ -10,6 +10,11 @@ import { SettingsView } from './views/Settings';
 import { Calendar } from './views/Calendar';
 import { Ramble } from './views/Ramble';
 import { UpdateBar } from './views/UpdateBar';
+import { Toast } from './views/Toast';
+import { Tour } from './views/Tour';
+import { Lock } from './views/Lock';
+import { isLocked, onLock } from './lock';
+import { useSettings } from './settings';
 
 const NAV: [string, string, IconName][] = [
   ['home', 'Home', 'home'],
@@ -23,6 +28,10 @@ export function App() {
   const [r0 = 'home', r1, r2] = useRoute();
   const [loaded, setLoaded] = useState(false);
   useEffect(() => void ready.then(() => setLoaded(true)), []);
+  const s = useSettings();
+  const [, relock] = useState(0);
+  useEffect(() => onLock(() => relock((x) => x + 1)), []);
+  if (isLocked()) return <Lock />;
   const section = r0 === 'note' ? 'notes' : r0 === 'ramble' ? 'calendar' : r0;
 
   return (
@@ -53,6 +62,8 @@ export function App() {
         )}
       </main>
       <UpdateBar />
+      <Toast />
+      {loaded && !s.toured && <Tour />}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { toast, withUndo } from '../toast';
+import { parseWhen } from '../when';
 import { Sheet } from './Sheet';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -9,6 +11,7 @@ import {
   isEmpty,
   put,
   remove,
+  rollRepeat,
   subscribe,
   uid,
   type Color,
@@ -18,11 +21,21 @@ import {
   type Repeat,
   type Slot,
 } from '../store';
-import { fmtDue, nextAfter } from '../time';
+import { fmtDue } from '../time';
 import { go } from '../router';
 import { Icon } from '../icons';
 import { DuePicker } from './DuePicker';
 import { hlOf } from '../cal';
+
+/** Opens Google Calendar with this note filled in as an event (one hour, or the slot's two). */
+function gcalLink(n: Note): string {
+  const f = (t: number) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const end = n.due! + (n.slot ? 2 : 1) * 36e5;
+  const text = n.type === 'note' ? n.body : n.items.map((i) => (n.type === 'check' ? (i.done ? '☑ ' : '☐ ') : '• ') + i.text).join('\n');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: n.title || 'Memory', dates: `${f(n.due!)}/${f(end)}`, details: text.slice(0, 1500) });
+  if (n.repeat) q.set('recur', 'RRULE:FREQ=' + { day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY' }[n.repeat as 'day' | 'week' | 'month']);
+  return 'https://calendar.google.com/calendar/render?' + q;
+}
 
 export const TYPES: [ListType, string][] = [
   ['note', 'Text'],
@@ -120,7 +133,7 @@ export function Editor({ id }: { id: string }) {
   };
   const toggle = (i: number) => {
     const it = items[i];
-    setItem(i, it.repeat && it.due && !it.done ? { due: nextAfter(it.due, it.repeat, Date.now()) } : { done: !it.done });
+    setItem(i, it.repeat && it.due && !it.done ? rollRepeat(it) : { done: !it.done });
   };
 
   const switchType = (t: ListType) => t !== n.type && update(convertType({ ...n, items }, t));
@@ -129,6 +142,13 @@ export function Editor({ id }: { id: string }) {
     const el = e.target as HTMLInputElement;
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
+      // "dentist tue 3pm" → "dentist", due Tue 15:00
+      const it = cur()[i];
+      const w = it && !it.due ? parseWhen(it.text) : null;
+      if (w) {
+        setItem(i, { text: w.text, due: w.due, slot: w.slot, repeat: w.repeat ?? '' });
+        toast(`Set for ${fmtDue(w.due, w.slot)}`, () => setItem(i, { text: it.text, due: undefined, slot: undefined, repeat: '' }));
+      }
       insert(i + 1);
     } else if (e.key === 'Backspace' && !el.value) {
       e.preventDefault();
@@ -178,16 +198,20 @@ export function Editor({ id }: { id: string }) {
           class="icon"
           aria-label="Delete"
           onClick={() => {
-            if (!confirm('Delete this note?')) return;
             clearTimeout(timer.current);
             timer.current = undefined;
-            remove(id);
+            withUndo(id, `Deleted ${n.title || 'note'}`, () => remove(id));
             back();
           }}
         >
           <Icon n="trash" />
         </button>
       </header>
+      {n.due && (
+        <a class="gcal" href={gcalLink(n)} target="_blank" rel="noopener">
+          Add to Google Calendar
+        </a>
+      )}
 
       <input
         ref={title}
@@ -198,6 +222,12 @@ export function Editor({ id }: { id: string }) {
         onKeyDown={(e) => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
+          const w = !n.due ? parseWhen(n.title) : null;
+          if (w) {
+            const was = n.title;
+            update({ title: w.text, due: w.due, slot: w.slot, repeat: w.repeat ?? '' });
+            toast(`Set for ${fmtDue(w.due, w.slot)}`, () => update({ title: was, due: undefined, slot: undefined, repeat: '' }));
+          }
           isList ? (items.length ? setFocus(0) : insert(0)) : body.current?.focus();
         }}
       />

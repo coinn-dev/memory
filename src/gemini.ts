@@ -171,6 +171,18 @@ export const TOOLS = [
         },
       },
       {
+        name: 'search_notes',
+        description:
+          'Find notes and items by words, including ticked-off items and long notes, with their full text. ' +
+          'Use when the user asks what they wrote, saved or planned about something.',
+        parameters: { type: 'OBJECT', properties: { query: S('Words to look for (any of them)') }, required: ['query'] },
+      },
+      {
+        name: 'calendar',
+        description: 'Calendar events and timed notes between two dates (any range, past or future), e.g. to answer "what did I have on last Friday" or "what\'s on in March".',
+        parameters: { type: 'OBJECT', properties: { from: S('YYYY-MM-DD'), to: S('YYYY-MM-DD (inclusive)') }, required: ['from', 'to'] },
+      },
+      {
         name: 'web_search',
         description: 'Search the web (Google) for current or factual information: opening hours, events, prices, news, how-tos, places.',
         parameters: { type: 'OBJECT', properties: { query: S('What to look up') }, required: ['query'] },
@@ -306,15 +318,46 @@ export async function* ramble(
  * Streams the answer; yields the accumulated text. When the model calls tools, `exec` applies them
  * and the results go back to the model, which then continues (up to a few rounds).
  */
-async function* converse(key: string, model: string, system: string, contents: any[], signal: AbortSignal, exec: Exec, tools = true): AsyncGenerator<string> {
-  let out = '';
-  for (let round = 0; round < 6; round++) {
-    const r = await fetch(`${BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+/**
+ * Speed: Gemini "thinks" before answering by default, which is most of the wait for everyday requests.
+ * Keep thinking to a minimum: Gemini 3 takes a level, 2.5 a token budget. A model that refuses the
+ * setting is remembered and asked without it.
+ */
+const noThink = new Set<string>();
+function thinking(model: string) {
+  if (noThink.has(model) || /pro/.test(model)) return {};
+  return /gemini-2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : { thinkingConfig: { thinkingLevel: 'low' } };
+}
+
+async function post(key: string, model: string, body: object, signal: AbortSignal): Promise<Response> {
+  const go = (b: object) =>
+    fetch(`${BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
       method: 'POST',
       signal,
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, ...(tools && { tools: TOOLS }) }),
+      body: JSON.stringify(b),
     });
+  const gc = thinking(model);
+  let r = await go({ ...body, generationConfig: gc });
+  if (r.status === 400 && 'thinkingConfig' in gc) {
+    const msg = await r.clone().text();
+    if (/think/i.test(msg)) {
+      noThink.add(model);
+      r = await go(body);
+    }
+  }
+  return r;
+}
+
+/** Opens the connection to Google early (when the AI tab opens), so the first answer starts sooner. */
+export function warmUp() {
+  fetch(BASE + '/models?pageSize=1', { method: 'HEAD', mode: 'no-cors' }).catch(() => {});
+}
+
+async function* converse(key: string, model: string, system: string, contents: any[], signal: AbortSignal, exec: Exec, tools = true): AsyncGenerator<string> {
+  let out = '';
+  for (let round = 0; round < 6; round++) {
+    const r = await post(key, model, { systemInstruction: { parts: [{ text: system }] }, contents, ...(tools && { tools: TOOLS }) }, signal);
     if (!r.ok) await fail(r);
 
     const reader = r.body!.getReader();

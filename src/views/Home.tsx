@@ -1,5 +1,19 @@
+import { parseWhen } from '../when';
+import { toast } from '../toast';
+import { Sheet } from './Sheet';
+import { syncNow } from '../sync';
+
+/** Sync errors in plain words. */
+function explainSync(e: string): string {
+  if (/offline|network|failed to fetch|connection/i.test(e)) return "No internet right now. Your notes are safe on this device and will sync when you're back online.";
+  if (/sign in|401|403|consent/i.test(e)) return 'Google needs you to sign in again: Settings → Sync → Sign in with Google.';
+  if (/404/.test(e)) return "The sync file wasn't found. Tap Sync now to make a fresh one.";
+  if (/quota|429|rate/i.test(e)) return 'Google is busy right now. Memory will try again in a couple of minutes.';
+  return e;
+}
+import { withUndo } from '../toast';
 import { useRef, useState } from 'preact/hooks';
-import { atSlot, colorOf, create, get, put, toggleItem, useNotes, type Color, type Slot } from '../store';
+import { atSlot, colorOf, create, get, put, remove, toggleItem, useNotes, type Color, type Slot } from '../store';
 import { ago, fmtDue, nextAfter } from '../time';
 import { useSettings } from '../settings';
 import { syncOn } from '../sync';
@@ -94,6 +108,7 @@ export function Home() {
   const [, redraw] = useState(0);
   const gone = rubbed();
   const s = useSettings();
+  const [syncInfo, setSyncInfo] = useState(false);
 
   // hold + to talk (Ramble); tap + to add
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,10 +124,14 @@ export function Home() {
     return (
       <div key={t.key + t.at}>
         <div class="trow">
-          {t.check ? <input type="checkbox" onChange={() => toggleItem(t.noteId, t.itemId!)} /> : <span class={'dot note c-' + t.color} />}
+          {t.check ? <input type="checkbox" aria-label={`Done: ${t.text}`} onChange={() => withUndo(t.noteId, `Ticked off ${t.text}`, () => toggleItem(t.noteId, t.itemId!))} /> : <span class={'dot note c-' + t.color} />}
           <a href={`#/note/${t.noteId}`} class="trow-main">
             <span>{t.text}</span>
             {t.sub && <span class="faint"> · {t.sub}</span>}
+            {(() => {
+              const k = t.itemId ? get(t.noteId)?.items.find((i) => i.id === t.itemId)?.streak : undefined;
+              return k && k > 1 ? <span class="streak"> · {k} in a row</span> : null;
+            })()}
           </a>
           <span class={'due' + (t.late ? ' late' : '')}>{fmtDue(t.at, t.slot)}</span>
         </div>
@@ -134,10 +153,34 @@ export function Home() {
     <div class="page">
       <h1 class="date">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</h1>
       {syncOn() && (
-        <p class={'synced' + (s.syncError ? ' off' : '')} title={s.syncError || undefined}>
+        <button class={'synced' + (s.syncError ? ' off' : '')} onClick={() => setSyncInfo(true)} aria-label="Sync status">
           <span />
-          {s.syncError ? 'not synced' : s.lastSync ? `synced ${ago(s.lastSync)}` : 'syncing…'}
-        </p>
+          {s.syncError ? 'not synced · tap for why' : s.lastSync ? `synced ${ago(s.lastSync)}` : 'syncing…'}
+        </button>
+      )}
+      {syncInfo && (
+        <Sheet onClose={() => setSyncInfo(false)}>
+          {(close) => (
+            <div class="sync-info">
+              <h2>Sync</h2>
+              <p>
+                {s.google ? `Google Drive${s.googleEmail ? ' · ' + s.googleEmail : ''}` : 'GitHub Gist'}
+                <br />
+                <span class="faint">{s.lastSync ? `Last synced ${ago(s.lastSync)} (${new Date(s.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : 'Not synced yet'}</span>
+              </p>
+              {s.syncError && <p class="late">{explainSync(s.syncError)}</p>}
+              <p class="faint">Syncs by itself when you change something, when you open Memory, and every 2 minutes.</p>
+              <div class="row">
+                <button class="ghost" onClick={() => syncNow()}>
+                  Sync now
+                </button>
+                <button class="ghost faint" onClick={() => (close(), go('settings'))}>
+                  Settings
+                </button>
+              </div>
+            </div>
+          )}
+        </Sheet>
       )}
 
       <form
@@ -145,7 +188,13 @@ export function Home() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
-          create('note', text.trim());
+          // "dentist tue 3pm" → a note "dentist" due Tuesday 15:00
+          const w = parseWhen(text.trim());
+          const n = create('note', w ? w.text : text.trim());
+          if (w) {
+            put({ ...n, due: w.due, slot: w.slot, repeat: w.repeat ?? '' });
+            toast(`${w.text} · ${fmtDue(w.due, w.slot)}`, () => remove(n.id));
+          } else toast(`Saved ${text.trim().slice(0, 40)}`, () => remove(n.id));
           setText('');
         }}
       >

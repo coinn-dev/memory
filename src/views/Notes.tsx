@@ -4,9 +4,12 @@ import { go } from '../router';
 import { Icon } from '../icons';
 import { TYPES } from './Editor';
 import { NoteRow, preview } from './NoteRow';
+import { entries, sourceName, useCalendar } from '../cal';
+import { fmtDue } from '../time';
 
 export function Notes() {
   const notes = useNotes();
+  useCalendar();
   const [q, setQ] = useState('');
   const [type, setType] = useState<ListType | ''>('');
   const [adding, setAdding] = useState(false);
@@ -18,13 +21,17 @@ export function Notes() {
       (!needle || (n.title + '\n' + n.body + '\n' + n.items.map((i) => i.text).join('\n') + preview(n)).toLowerCase().includes(needle)),
   );
 
+  // Calendar events match too: a year back and a year ahead (not your own notes, they're above already).
+  const DAY = 864e5;
+  const events = needle.length > 1 ? entries(Date.now() - 365 * DAY, Date.now() + 365 * DAY).filter((e) => e.src !== 'memory' && (e.title + ' ' + (e.where ?? '')).toLowerCase().includes(needle)).slice(0, 30) : [];
+
   const add = (t: ListType) => go('note/' + create(t).id);
 
   return (
     <div class="page">
       <div class="search">
         <Icon n="search" s={18} />
-        <input placeholder="Search" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+        <input placeholder="Search notes and calendar" aria-label="Search notes and calendar" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <button class="icon" onClick={() => setAdding(!adding)} aria-label="New">
           <Icon n={adding ? 'x' : 'plus'} />
         </button>
@@ -49,7 +56,21 @@ export function Notes() {
       )}
 
       {shown.map((n) => <NoteRow key={n.id} n={n} />)}
-      {!shown.length && <p class="empty">{notes.length ? 'No matches.' : 'No notes yet. Tap + to create one.'}</p>}
+      {events.length > 0 && (
+        <>
+          <h2 class="sec">Calendar</h2>
+          {events.map((e) => (
+            <a key={e.key} class="nrow" href={`#/calendar/${new Date(e.start).toLocaleDateString('en-CA')}`}>
+              <div class="nrow-main">
+                <div class="t">{e.title}</div>
+                <div class="p">{sourceName(e.src)}{e.where ? ' · ' + e.where : ''}</div>
+              </div>
+              <span class="due">{e.allDay ? new Date(e.start).toLocaleDateString([], { day: 'numeric', month: 'short' }) : fmtDue(e.start)}</span>
+            </a>
+          ))}
+        </>
+      )}
+      {!shown.length && !events.length && <p class="empty">{notes.length ? 'No matches.' : 'No notes yet. Tap + to create one.'}</p>}
     </div>
   );
 }

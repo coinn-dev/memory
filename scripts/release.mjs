@@ -168,7 +168,9 @@ if (existsSync(`${out}/Memory.exe`)) {
   const m = /MEMORY_EXE_VERSION=([0-9.]+);/.exec(bin.toString('latin1'));
   if (m) Object.assign(pc, { exe: m[1], exeUrl: `${here}/Memory.exe`, exeSha256: createHash('sha256').update(bin).digest('hex') });
 }
-writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, native: nativeRelease, apk: `${here}/Memory.apk`, ...pc }, null, 2));
+// The phone's updater only installs a bundle whose SHA-256 matches this.
+const checksum = createHash('sha256').update(readFileSync(join(root, out, zip))).digest('hex');
+writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, checksum, native: nativeRelease, apk: `${here}/Memory.apk`, ...pc }, null, 2));
 
 if (local) {
   console.log(`\nBuilt Memory ${version}: ${apk} and the update bundle (not published).`);

@@ -1,3 +1,4 @@
+import { setPin } from '../lock';
 import { useState } from 'preact/hooks';
 import { setSettings, useSettings, type Settings } from '../settings';
 import { listModels } from '../gemini';
@@ -6,7 +7,7 @@ import { merge, raw } from '../store';
 import { requestNotify } from '../reminders';
 import { applyNow, checkUpdate, version, type Update } from '../ota';
 import { android, native } from '../native';
-import { notesAsText, shareText } from '../export';
+import { notesAsMarkdownZip, notesAsText, shareFile, shareText } from '../export';
 import { ago } from '../time';
 import { CalendarSettings } from './CalendarSettings';
 import { applyPair, pairCode, TOKEN_URL } from '../pair';
@@ -43,6 +44,7 @@ export function SettingsView() {
   const exportData = async () => {
     const json = JSON.stringify({ v: 1, notes: raw() });
     if (native) {
+      if (await shareFile(new TextEncoder().encode(json), `memory-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')) return;
       await navigator.clipboard.writeText(json);
       note('data', 'Backup copied to clipboard.');
     } else {
@@ -51,6 +53,17 @@ export function SettingsView() {
       a.download = `memory-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
     }
+  };
+
+  /** One Markdown file per note, in a zip. */
+  const exportMd = async () => {
+    const z = notesAsMarkdownZip();
+    const name = `memory-notes-${new Date().toISOString().slice(0, 10)}.zip`;
+    if (native && (await shareFile(z, name, 'application/zip'))) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([z as BlobPart], { type: 'application/zip' }));
+    a.download = name;
+    a.click();
   };
 
   /** Every note as plain text (Markdown), readable anywhere, forever. */
@@ -234,6 +247,20 @@ export function SettingsView() {
               </button>
             ))}
           </div>
+          <div class="row" style="margin-top:14px">
+            <span class="faint">Text size</span>
+            <div class="seg" role="radiogroup" aria-label="Text size">
+              {([1, 1.15, 1.3] as const).map((z, i) => (
+                <button key={z} role="radio" aria-checked={s.textSize === z} class={s.textSize === z ? 'on' : ''} onClick={() => setSettings({ textSize: z })}>
+                  {['Normal', 'Large', 'Larger'][i]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label class="row check" style="margin-top:10px">
+            <input type="checkbox" checked={s.contrast} onChange={(e) => setSettings({ contrast: (e.target as HTMLInputElement).checked })} />
+            <span>High contrast</span>
+          </label>
         </section>
 
         <section>
@@ -265,6 +292,32 @@ export function SettingsView() {
               Test key &amp; load models
             </button>
             <span class="faint">{msg.ai}</span>
+          </div>
+        </section>
+
+        <section>
+          <h2>App lock</h2>
+          <p class="faint">A PIN when Memory opens, and after 2 minutes away.</p>
+          <div class="row">
+            {s.lockHash ? (
+              <button class="ghost" onClick={() => confirm('Turn off the PIN?') && setPin('')}>
+                Turn off PIN
+              </button>
+            ) : (
+              <button
+                class="ghost"
+                onClick={async () => {
+                  const p = prompt('Choose a PIN (4 to 8 digits)') ?? '';
+                  if (!/^\d{4,8}$/.test(p)) return p && alert('Use 4 to 8 digits.');
+                  if (prompt('Enter it once more') !== p) return alert("The PINs didn't match.");
+                  await setPin(p);
+                  note('lock', 'PIN on. Forget it and you can still get in by reinstalling and signing in to sync.');
+                }}
+              >
+                Set a PIN
+              </button>
+            )}
+            <span class="faint">{msg.lock}</span>
           </div>
         </section>
 
@@ -314,6 +367,9 @@ export function SettingsView() {
             </button>
             <button class="ghost" onClick={exportText}>
               Export as text
+            </button>
+            <button class="ghost" onClick={exportMd}>
+              Markdown files
             </button>
             <label class="ghost btn">
               Import

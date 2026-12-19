@@ -167,10 +167,12 @@ export interface CalPrefs {
 }
 let prefs: CalPrefs = { weekStart: 1, ...load(PREF_KEY, {}) };
 export const calPrefs = () => prefs;
-export function setCalPrefs(p: Partial<CalPrefs>) {
+export function setCalPrefs(p: Partial<CalPrefs>, synced = false) {
   prefs = { ...prefs, ...p };
   localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
-  emit(true); // per-device, not synced
+  emit(true);
+  // synced with your other devices (sync.ts → memory-settings.json); not when the change came from sync
+  if (!synced) import('./settings').then(({ setSettings }) => setSettings({ aiAt: Date.now() }));
 }
 
 /* ---------- HTTP (native requests skip CORS inside the APK) ---------- */

@@ -78,7 +78,7 @@ async function check(): Promise<Update> {
     const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
     const queued = await CapacitorUpdater.getNextBundle().catch(() => null);
     if (queued && queued.version === m.version) return (ready = { state: 'ready', version: m.version, id: queued.id });
-    const b = await CapacitorUpdater.download({ url: m.url, version: m.version });
+    const b = await CapacitorUpdater.download({ url: m.url, version: m.version, checksum: m.checksum ?? '' }); // updater checks the zip's SHA-256
     await CapacitorUpdater.next({ id: b.id }); // applied automatically when the app is next backgrounded
     return (ready = { state: 'ready', version: m.version, id: b.id });
   } catch (e: any) {

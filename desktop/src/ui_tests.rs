@@ -25,7 +25,7 @@ fn harness_sized(size: egui::Vec2) -> (Harness<'static, MemoryApp>, std::path::P
     let h = b
         .with_context_setup(|ctx| {
             ctx.set_fonts(crate::fonts());
-            crate::style(ctx);
+            crate::style(ctx, false);
         })
         .build_ui_state(
             |ui, app: &mut MemoryApp| {

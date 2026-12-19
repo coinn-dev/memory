@@ -26,6 +26,9 @@ export interface Item {
   due?: number;
   repeat?: Repeat;
   slot?: Slot;
+  /** Repeating items: times done in a row on time, and when last done. */
+  streak?: number;
+  lastDone?: number;
 }
 
 export interface Note {
@@ -163,6 +166,19 @@ export function isEmpty(n: Note) {
   return !n.title.trim() && !n.body.trim() && !n.items.some((i) => i.text.trim());
 }
 
+/**
+ * Ticking off a repeating item: it moves to its next time, and the streak grows if it was done
+ * before the following one was due (a missed day/week/month starts it again).
+ */
+export function rollRepeat(i: Item): Partial<Item> {
+  const now = Date.now();
+  const next = nextAfter(i.due!, i.repeat!, now);
+  const prevDue = i.due!;
+  // kept up = done before the following occurrence came round (plus half a day's grace)
+  const skipped = now > nextAfter(prevDue, i.repeat!, prevDue) + 864e5 / 2;
+  return { due: next, streak: skipped ? 1 : (i.streak ?? 0) + 1, lastDone: now };
+}
+
 /** Check/uncheck an item. Repeating items roll forward instead of staying done. */
 export function toggleItem(noteId: string, itemId: string) {
   const n = notes.get(noteId);
@@ -173,7 +189,7 @@ export function toggleItem(noteId: string, itemId: string) {
       i.id !== itemId
         ? i
         : i.repeat && i.due && !i.done
-          ? { ...i, due: nextAfter(i.due, i.repeat, Date.now()) }
+          ? { ...i, ...rollRepeat(i) }
           : { ...i, done: !i.done },
     ),
   });

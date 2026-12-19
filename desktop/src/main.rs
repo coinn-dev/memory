@@ -41,13 +41,21 @@ fn fonts() -> FontDefinitions {
     f
 }
 
-fn style(ctx: &egui::Context) {
+/// The app's look; `contrast` = stronger greys and lines (Settings → Appearance → High contrast).
+pub fn style(ctx: &egui::Context, contrast: bool) {
     for theme in [Theme::Light, Theme::Dark] {
         let dark = theme == Theme::Dark;
         let (bg, fg, mute, line, soft) = if dark {
             (Color32::from_rgb(14, 14, 14), Color32::from_rgb(236, 236, 236), Color32::from_rgb(119, 119, 119), Color32::from_rgb(34, 34, 34), Color32::from_rgb(28, 28, 28))
         } else {
             (Color32::from_rgb(250, 250, 250), Color32::from_rgb(17, 17, 17), Color32::from_rgb(138, 138, 138), Color32::from_rgb(233, 233, 233), Color32::from_rgb(240, 240, 240))
+        };
+        let (fg, mute, line) = if !contrast {
+            (fg, mute, line)
+        } else if dark {
+            (Color32::WHITE, Color32::from_rgb(189, 189, 189), Color32::from_rgb(106, 106, 106))
+        } else {
+            (Color32::BLACK, Color32::from_rgb(74, 74, 74), Color32::from_rgb(154, 154, 154))
         };
         let mut v = if dark { Visuals::dark() } else { Visuals::light() };
         v.panel_fill = bg;
@@ -154,7 +162,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             cc.egui_ctx.set_fonts(fonts());
-            style(&cc.egui_ctx);
+            style(&cc.egui_ctx, false);
             let mut app = app::MemoryApp::new(&cc.egui_ctx);
             app.open_from_args(&std::env::args().collect::<Vec<_>>());
             Ok(Box::new(app))

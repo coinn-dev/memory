@@ -477,3 +477,49 @@ details.more { margin-top: 28px; }
 .update-bar button { background: var(--bg); color: var(--fg); border: 0; border-radius: 7px; padding: 6px 12px; font: inherit; font-weight: 600; }
 .update-bar button.x { background: none; color: var(--bg); opacity: 0.6; padding: 6px 8px; font-size: 16px; }
 @media (min-width: 900px) { .update-bar { left: auto; width: 360px; bottom: 16px; } }
+
+/* ---------- accessibility ---------- */
+/* High contrast: darker greys and lines, solid borders */
+:root[data-contrast='high'] { --mute: #4a4a4a; --line: #9a9a9a; --soft: #e6e6e6; --fg: #000; }
+:root[data-theme='dark'][data-contrast='high'] { --mute: #bdbdbd; --line: #6a6a6a; --soft: #262626; --fg: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light'])[data-contrast='high'] { --mute: #bdbdbd; --line: #6a6a6a; --soft: #262626; --fg: #fff; } }
+@media (prefers-contrast: more) { :root { --mute: #4a4a4a; --line: #9a9a9a; } }
+/* Keyboard users can always see where they are */
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+/* Tap targets at least 44px where the visual stays small */
+button.icon, .nav a, .seg button { min-width: 44px; min-height: 44px; }
+.row.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.row.check input { width: 20px; height: 20px; accent-color: var(--fg); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* undo bar: sits above the update bar */
+.toast { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 14px; animation: rise var(--t) var(--ease-out) backwards; }
+.toast span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast button { color: var(--bg); font-weight: 700; padding: 10px 14px; min-height: 44px; }
+.update-bar ~ .toast { bottom: calc(132px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .toast { left: auto; width: 360px; bottom: 16px; } }
+
+.streak { color: var(--c-green); font-size: 13px; }
+.sec { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin: 22px 0 6px; font-weight: 600; }
+
+/* ---------- first-run tour ---------- */
+.tour { position: fixed; inset: 0; z-index: 80; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+.tour-card { width: 100%; max-width: 420px; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 22px; animation: rise var(--t-slow) var(--ease-out) backwards; }
+.tour-card h2 { font-size: 22px; margin: 4px 0 8px; }
+.tour-card p { line-height: 1.55; }
+.tour-step { font-size: 12px; color: var(--mute); }
+.tour .row { margin-top: 18px; display: flex; align-items: center; }
+/* ---------- app lock ---------- */
+.lock { position: fixed; inset: 0; z-index: 90; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.lock h2 { font-family: Georgia, serif; font-size: 28px; font-weight: 500; }
+.pin-dots { display: flex; gap: 12px; margin: 10px 0 18px; }
+.pin-dots span { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--fg); }
+.pin-dots span.on { background: var(--fg); }
+.pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px; }
+.pad button { width: 72px; height: 72px; border-radius: 50%; background: var(--soft); font-size: 26px; }
+.pad button:active { background: var(--line); }
+button.synced { background: none; padding: 8px 0; min-height: 36px; }
+.sync-info h2 { margin-bottom: 8px; }
+.sync-info p { margin: 8px 0; line-height: 1.5; }
+.sync-info .row { display: flex; gap: 8px; margin-top: 12px; }
+.gcal { display: inline-block; font-size: 13px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; margin: 0 0 6px 2px; padding: 8px 0; }

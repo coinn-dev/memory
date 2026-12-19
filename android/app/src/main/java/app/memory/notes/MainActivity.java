@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         CrashReport.mark(this, "screen created" + (CrashReport.safeMode(this) ? " (safe mode)" : ""));
         EdgeToEdge.enable(this);
+        followFontSize();
         if (report) showReport(); // and in front of the app
         try {
             getBridge().addWebViewListener(new WebViewListener() {
@@ -39,6 +40,21 @@ public class MainActivity extends BridgeActivity {
             });
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Text follows the phone's font size setting (Settings → Display → Font size). */
+    private void followFontSize() {
+        try {
+            float scale = getResources().getConfiguration().fontScale;
+            getBridge().getWebView().getSettings().setTextZoom(Math.round(Math.max(0.85f, Math.min(scale, 2f)) * 100));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        followFontSize(); // changed while Memory was in the background
     }
 
     private void showReport() {

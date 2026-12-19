@@ -129,6 +129,19 @@ pub fn notes_to_text(notes: &[&Note]) -> String {
 }
 
 /// Tool declarations (same as the web app's).
+static NO_THINK: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+/// Least thinking the model allows: Gemini 3 takes a level, 2.5 a budget; Pro models keep their default.
+fn thinking(model: &str) -> Value {
+    if model.contains("pro") || NO_THINK.lock().map(|s| s.contains(model)).unwrap_or(false) {
+        Value::Null
+    } else if model.contains("gemini-2.5") {
+        json!({ "thinkingConfig": { "thinkingBudget": 0 } })
+    } else {
+        json!({ "thinkingConfig": { "thinkingLevel": "low" } })
+    }
+}
+
 pub fn tools() -> Value {
     let s = |d: &str| json!({ "type": "STRING", "description": d });
     let due = s("Local time \"YYYY-MM-DDTHH:MM\". Empty string clears it.");
@@ -267,11 +280,29 @@ pub fn ask(
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let body = json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": contents, "tools": tools() });
-            let mut resp = match agent().post(&url).header("x-goog-api-key", &key).send_json(body) {
+            let mut body = json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": contents, "tools": tools() });
+            // Speed: keep Gemini's "thinking" to a minimum (most of the wait); drop it if the model refuses.
+            let think = thinking(&model);
+            if !think.is_null() {
+                body["generationConfig"] = think;
+            }
+            let mut resp = match agent().post(&url).header("x-goog-api-key", &key).send_json(&body) {
                 Ok(r) => r,
                 Err(e) => return send(AiEvent::Error(e.to_string())),
             };
+            if resp.status().as_u16() == 400 && body.get("generationConfig").is_some() {
+                let b = resp.body_mut().read_to_string().unwrap_or_default();
+                if b.to_lowercase().contains("think") {
+                    NO_THINK.lock().map(|mut s| s.insert(model.clone())).ok();
+                    body.as_object_mut().map(|o| o.remove("generationConfig"));
+                    resp = match agent().post(&url).header("x-goog-api-key", &key).send_json(&body) {
+                        Ok(r) => r,
+                        Err(e) => return send(AiEvent::Error(e.to_string())),
+                    };
+                } else {
+                    return send(AiEvent::Error(api_error(400, &b)));
+                }
+            }
             let status = resp.status().as_u16();
             if status != 200 {
                 let b = resp.body_mut().read_to_string().unwrap_or_default();

@@ -33,6 +33,57 @@
 
         </activity>
 
+        <!-- Exports (Markdown zip, backups) handed to the share sheet -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/memory_files" />
+        </provider>
+
+        <!-- Share → Memory from any app -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="Memory"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Quick Settings tile: new note -->
+        <service
+            android:name=".AddTileService"
+            android:exported="true"
+            android:icon="@drawable/w_add"
+            android:label="New note"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Small "next up" widget -->
+        <receiver
+            android:name=".NextWidget"
+            android:exported="false"
+            android:label="Memory · Next up">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_widget_info" />
+        </receiver>
+
         <!-- Home-screen to-do widget -->
         <receiver
             android:name=".MemoryWidget"

@@ -773,6 +773,7 @@ impl MemoryApp {
             for (v, label) in [(1u32, "Monday"), (0, "Sunday")] {
                 if chip(ui, self.settings.week_start == v, label).clicked() {
                     self.settings.week_start = v;
+                    self.settings.ai_at = crate::time::now_ms(); // synced preference
                     changed = true;
                 }
             }

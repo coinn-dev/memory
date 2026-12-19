@@ -463,6 +463,17 @@ pub(crate) mod win {
             if msg == WM_NCACTIVATE {
                 return 1; // never paint a caption
             }
+            // Always behind every other window: whatever asks to move the card up the stack (a click,
+            // Windows restoring windows, Show desktop, another app), it stays at the bottom.
+            if msg == WM_WINDOWPOSCHANGING && lp != 0 {
+                let wp = unsafe { &mut *(lp as *mut WINDOWPOS) };
+                if wp.flags & SWP_NOZORDER == 0 {
+                    wp.hwndInsertAfter = HWND_BOTTOM;
+                }
+            }
+            if msg == WM_MOUSEACTIVATE {
+                return MA_NOACTIVATE as LRESULT; // a click never brings it forward
+            }
             let old = OLD_PROC.load(std::sync::atomic::Ordering::Relaxed);
             unsafe { CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(old), h, msg, wp, lp) }
         }

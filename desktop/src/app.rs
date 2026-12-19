@@ -413,10 +413,14 @@ impl MemoryApp {
             cv: CalView::default(),
         };
         app.apply_theme();
+        quick_add_hotkey(ctx.clone());
         app
     }
 
     fn apply_theme(&self) {
+        crate::style(&self.ctx, self.settings.contrast);
+        let z = self.settings.text_size;
+        self.ctx.set_zoom_factor(if (0.8..=2.0).contains(&z) { z } else { 1.0 });
         self.ctx.set_theme(match self.settings.theme {
             ThemeChoice::System => egui::ThemePreference::System,
             ThemeChoice::Light => egui::ThemePreference::Light,
@@ -831,7 +835,7 @@ impl MemoryApp {
     fn notes(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(I_SEARCH).font(icon_font(14.0)).color(weak(ui)));
-            let r = ui.add(TextEdit::singleline(&mut self.search).hint_text("Search").frame(Frame::NONE).desired_width(ui.available_width() - 44.0).margin(vec2(0.0, 8.0)));
+            let r = ui.add(TextEdit::singleline(&mut self.search).id(Id::unique("notes-search")).hint_text("Search").frame(Frame::NONE).desired_width(ui.available_width() - 44.0).margin(vec2(0.0, 8.0)));
             if icon_btn(ui, if self.adding { I_CLOSE } else { I_ADD }, "New note", self.adding).clicked() {
                 self.adding = !self.adding;
             }
@@ -1306,11 +1310,28 @@ impl MemoryApp {
                 for (t, label) in [(ThemeChoice::System, "System"), (ThemeChoice::Light, "Light"), (ThemeChoice::Dark, "Dark")] {
                     if chip(ui, self.settings.theme == t, label).clicked() {
                         self.settings.theme = t;
+                        self.settings.ai_at = now_ms(); // synced preference: newest wins across devices
                         self.apply_theme();
                         changed = true;
                     }
                 }
             });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Text size").color(weak(ui)));
+                for (z, label) in [(1.0f32, "Normal"), (1.15, "Large"), (1.3, "Larger")] {
+                    if chip(ui, (self.settings.text_size - z).abs() < 0.01, label).clicked() {
+                        self.settings.text_size = z;
+                        self.apply_theme();
+                        changed = true;
+                    }
+                }
+            });
+            if ui.checkbox(&mut self.settings.contrast, "High contrast").changed() {
+                self.apply_theme();
+                changed = true;
+            }
+            ui.label(RichText::new("Shortcuts: Ctrl+Alt+M new note from anywhere · Ctrl+N new note · Ctrl+K search · Ctrl+1–5 switch pages · Esc back").small().color(weak(ui)));
 
             changed |= self.calendar_settings(ui);
 
@@ -1739,9 +1760,63 @@ impl eframe::App for MemoryApp {
     }
 }
 
+static QUICK_ADD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ctrl+Alt+M from anywhere in Windows: Memory comes forward with a new note, ready to type.
+#[cfg(windows)]
+fn quick_add_hotkey(ctx: egui::Context) {
+    std::thread::spawn(move || unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+        if RegisterHotKey(std::ptr::null_mut(), 0x4D4D, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'M' as u32) == 0 {
+            return; // another app already uses Ctrl+Alt+M
+        }
+        let mut msg: MSG = std::mem::zeroed();
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            if msg.message == WM_HOTKEY {
+                QUICK_ADD.store(true, std::sync::atomic::Ordering::Relaxed);
+                ctx.request_repaint();
+            }
+        }
+    });
+}
+#[cfg(not(windows))]
+fn quick_add_hotkey(_: egui::Context) {}
+
 impl MemoryApp {
+    /// Keyboard: Ctrl+N new note, Ctrl+K search, Ctrl+1–5 pages, Esc back (when no text box or menu has it).
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        use egui::{KeyboardShortcut as K, Modifiers as M};
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let take = |k: K| ctx.input_mut(|i| i.consume_shortcut(&k));
+        if take(K::new(M::COMMAND, Key::N)) {
+            self.open_new(Kind::Note, "");
+        }
+        if take(K::new(M::COMMAND, Key::K)) || take(K::new(M::COMMAND, Key::F)) {
+            if self.view != View::Notes {
+                self.navigate(View::Notes);
+            }
+            ctx.memory_mut(|m| m.request_focus(Id::unique("notes-search")));
+        }
+        for (k, v) in [(Key::Num1, View::Home), (Key::Num2, View::Calendar), (Key::Num3, View::Notes), (Key::Num4, View::Ai), (Key::Num5, View::Settings)] {
+            if take(K::new(M::COMMAND, k)) && self.view != v {
+                self.navigate(v);
+            }
+        }
+        if !typing && self.picker.is_none() && matches!(self.view, View::Note(_)) && take(K::new(M::NONE, Key::Escape)) {
+            self.back();
+        }
+    }
+
     /// Poll background threads, save, sync, fire reminders, accept dropped files.
     pub fn tick(&mut self, ctx: &egui::Context) {
+        self.shortcuts(ctx);
+        if QUICK_ADD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            self.open_new(Kind::Note, "");
+        }
         let events: Vec<AiEvent> = self.chat.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
         {
             for ev in events {
@@ -1841,9 +1916,20 @@ impl MemoryApp {
                         }
                         to_fetch.extend(changed.iter().filter_map(|id| self.cal.get(id).cloned()));
                     }
-                    SyncEvent::Ai { key, model, at } => {
+                    SyncEvent::Ai { key, model, theme, week_start, at } => {
                         self.settings.gemini_key = key;
                         self.settings.model = model;
+                        if let Some(t) = theme {
+                            self.settings.theme = match t.as_str() {
+                                "light" => ThemeChoice::Light,
+                                "dark" => ThemeChoice::Dark,
+                                _ => ThemeChoice::System,
+                            };
+                            self.apply_theme();
+                        }
+                        if let Some(w) = week_start {
+                            self.settings.week_start = w;
+                        }
                         self.settings.ai_at = at;
                         self.settings.save();
                     }
@@ -1914,8 +2000,11 @@ impl MemoryApp {
         }
         if let Some(Ok(r)) = self.update_rx.as_ref().map(|rx| rx.try_recv()) {
             self.update_rx = None;
-            if let Ok(Some(v)) = r {
-                self.update_ready = Some(v);
+            match r {
+                Ok(Some(v)) => self.update_ready = Some(v),
+                // offline or a failed download: try again in half an hour, not six
+                Err(_) => self.update_next = Instant::now() + Duration::from_secs(30 * 60),
+                Ok(None) => {}
             }
         }
         self.fire_reminders();

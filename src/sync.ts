@@ -1,6 +1,6 @@
 import { get, merge, raw, subscribe, uid, type Note } from './store';
 import { setSettings, settings } from './settings';
-import { mergeSources, rawSources, subscribeCal, type CalSource } from './cal';
+import { calPrefs, mergeSources, rawSources, setCalPrefs, subscribeCal, type CalSource } from './cal';
 import * as drive from './drive';
 import { mark } from './diag';
 
@@ -20,7 +20,7 @@ import { mark } from './diag';
 
 const FILE = 'memory-notes.json';
 const CAL_FILE = 'memory-calendars.json'; // calendar sources, same merge rules as notes
-const SET_FILE = 'memory-settings.json'; // the assistant's Gemini key + model, so a new device has it too
+const SET_FILE = 'memory-settings.json'; // preferences: Gemini key + model, theme, week start, so a new device has them too
 const BACKUP = 'backup-'; // backup-YYYY-MM-DD.json
 const KEEP_BACKUPS = 30;
 
@@ -122,8 +122,12 @@ async function driveRound() {
   const rs = st.docs.reduce((a, d) => ((d.at ?? 0) > (a.at ?? 0) ? d : a), {} as any);
   const s = settings();
   const mine = s.aiAt || (s.geminiKey ? 1 : 0); // a key set before sync existed still counts
-  if ((rs.at ?? 0) > mine) setSettings({ geminiKey: rs.geminiKey ?? '', model: rs.model || s.model, aiAt: rs.at });
-  else if (mine > (rs.at ?? 0) || st.files.length > 1) await writeOne(SET_FILE, st.files, JSON.stringify({ v: 1, at: mine, geminiKey: s.geminiKey, model: s.model }));
+  if ((rs.at ?? 0) > mine) {
+    const t = ['system', 'light', 'dark'].includes(rs.theme) ? rs.theme : s.theme;
+    setSettings({ geminiKey: rs.geminiKey ?? '', model: rs.model || s.model, theme: t, aiAt: rs.at });
+    if (rs.weekStart === 0 || rs.weekStart === 1) setCalPrefs({ weekStart: rs.weekStart }, true);
+  } else if (mine > (rs.at ?? 0) || st.files.length > 1)
+    await writeOne(SET_FILE, st.files, JSON.stringify({ v: 1, at: mine, geminiKey: s.geminiKey, model: s.model, theme: s.theme, weekStart: calPrefs().weekStart }));
 
   await dailyBackup();
 }

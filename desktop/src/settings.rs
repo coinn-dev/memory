@@ -31,6 +31,10 @@ pub struct Settings {
     pub ai_at: i64,
     /// Day of the last Drive snapshot made from this PC.
     pub backup_day: String,
+    /// Bigger text and controls: 1.0, 1.15 or 1.3.
+    pub text_size: f32,
+    /// Stronger text and lines.
+    pub contrast: bool,
 }
 
 impl Default for Settings {
@@ -49,6 +53,8 @@ impl Default for Settings {
             google_email: String::new(),
             ai_at: 0,
             backup_day: String::new(),
+            text_size: 1.0,
+            contrast: false,
         }
     }
 }
@@ -76,6 +82,13 @@ impl Settings {
             gemini_key: self.gemini_key.clone(),
             model: self.model.clone(),
             ai_at: self.ai_at,
+            theme: match self.theme {
+                ThemeChoice::System => "system",
+                ThemeChoice::Light => "light",
+                ThemeChoice::Dark => "dark",
+            }
+            .into(),
+            week_start: self.week_start,
             backup_day: self.backup_day.clone(),
         }
     }

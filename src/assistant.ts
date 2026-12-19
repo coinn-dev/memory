@@ -1,7 +1,7 @@
-import { ABOUT_ID, webSearch, type Exec } from './gemini';
+import { ABOUT_ID, notesToText, webSearch, type Exec } from './gemini';
 import { run, type Undo } from './actions';
-import { entries, eventsText } from './cal';
-import { get } from './store';
+import { entries, eventsText, sourceName } from './cal';
+import { all, get } from './store';
 
 /** "About me" as plain lines for the prompt. */
 export function aboutText(): string {
@@ -60,8 +60,42 @@ export function assistantExec(key: string, model: string, signal: AbortSignal, u
       return webSearch(key, model, String(args.query ?? ''), signal);
     }
     if (name === 'free_time') return freeTime(args);
+    if (name === 'search_notes') return searchNotes(String(args.query ?? ''));
+    if (name === 'calendar') return calendarRange(args);
     const r = run(name, args, undo, done);
     after?.();
     return r;
+  };
+}
+
+/** Notes matching any of the words (title, text, items), full text, best matches first. */
+export function searchNotes(q: string): object {
+  const words = q.toLowerCase().split(/\W+/).filter((w) => w.length > 1);
+  if (!words.length) return { error: 'query is empty' };
+  const scored = all()
+    .filter((n) => n.id !== ABOUT_ID)
+    .map((n) => {
+      const hay = [n.title, n.body, ...n.items.map((i) => i.text)].join('\n').toLowerCase();
+      return { n, score: words.reduce((a, w) => a + (hay.includes(w) ? 1 + +n.title.toLowerCase().includes(w) : 0), 0) };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || b.n.updated - a.n.updated)
+    .slice(0, 12)
+    .map((x) => x.n);
+  return scored.length ? { found: scored.length, notes: notesToText(scored) } : { found: 0, notes: '' };
+}
+
+/** Events and timed notes over any range. */
+export function calendarRange(a: any): object {
+  const d = (s: unknown) => {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(s ?? ''));
+    return m ? +new Date(+m[1], +m[2] - 1, +m[3]) : NaN;
+  };
+  const from = d(a.from), to = d(a.to);
+  if (isNaN(from) || isNaN(to)) return { error: 'from and to must be YYYY-MM-DD' };
+  const list = entries(from, to + 864e5).slice(0, 200);
+  const t = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return {
+    events: list.map((e) => `${new Date(e.start).toLocaleDateString('en-CA')} ${e.allDay ? 'all day' : t(e.start) + (e.end > e.start ? '–' + t(e.end) : '')} ${e.title} (${sourceName(e.src)})`),
   };
 }

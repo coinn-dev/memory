@@ -1,3 +1,4 @@
+import { withUndo } from '../toast';
 import { Sheet } from './Sheet';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { calPrefs, entries, hlOf, sourceName, useCalendar, type Entry } from '../cal';
@@ -228,7 +229,7 @@ export function Calendar({ day, add: adding }: { day?: string; add?: boolean } =
           <div key={e.key} class={'arow ' + tone(e)} style={{ animationDelay: `${Math.min(i, 8) * 28}ms` }}>
             <span class="atime">{when(e, sel)}</span>
             {e.check ? (
-              <input type="checkbox" onChange={() => toggleItem(e.noteId!, e.itemId!)} aria-label={`Done: ${e.title}`} />
+              <input type="checkbox" onChange={() => withUndo(e.noteId!, `Ticked off ${e.title}`, () => toggleItem(e.noteId!, e.itemId!))} aria-label={`Done: ${e.title}`} />
             ) : (
               <span class={'amark ' + tone(e)} />
             )}

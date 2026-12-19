@@ -1,3 +1,5 @@
+import { create, put } from './store';
+import { parseWhen } from './when';
 import { setSettings, settings } from './settings';
 import { syncNow } from './sync';
 import { go } from './router';
@@ -65,5 +67,14 @@ export function openLink(url: string) {
   } else if (path.startsWith('note/')) go(path);
   else if (path.startsWith('day/')) go('calendar/' + path.slice(4));
   else if (path === 'add') go('calendar/' + (q.get('day') ?? '') + '/add');
+  else if (path === 'new') go('note/' + create('note').id);
+  else if (path === 'share') {
+    // shared from another app: first line = title, rest = text; "dentist tue 3pm" gets its time
+    const [first, ...rest] = (q.get('text') ?? '').trim().split('\n');
+    const n = create('note', first.slice(0, 200));
+    const w = parseWhen(first);
+    put({ ...n, title: w ? w.text : first.slice(0, 200), body: rest.join('\n').trim(), ...(w && { due: w.due, slot: w.slot, repeat: w.repeat ?? '' }) });
+    go('note/' + n.id);
+  }
   else if (path === 'ramble' || path === 'calendar' || path === 'home') go(path);
 }

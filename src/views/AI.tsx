@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { get, useNotes } from '../store';
 import { useSettings } from '../settings';
-import { ask, md, type Msg } from '../gemini';
+import { ask, md, warmUp, type Msg } from '../gemini';
 import { revert, type Undo } from '../actions';
 import { Icon } from '../icons';
 import { aboutText, assistantEvents, assistantExec } from '../assistant';
@@ -20,6 +20,7 @@ export function AI() {
   const ctl = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
+  useEffect(() => warmUp(), []);
   useEffect(() => void (chat = msgs), [msgs]);
   useEffect(() => void (scope = sc), [sc]);
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [msgs]);
