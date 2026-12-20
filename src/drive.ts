@@ -1,4 +1,4 @@
-import { android as native } from './native'; // Google sign-in: Android plugin (PC has its own)
+import { googleAuth as native, chromeExt } from './native'; // Google sign-in: Android plugin or Chrome (PC has its own)
 
 /*
  * Google Drive storage for sync: a hidden "app data" folder in the person's own Drive that only Memory
@@ -17,7 +17,8 @@ export interface DriveFile {
 
 let plugin: any;
 async function auth() {
-  if (!native) throw new Error('Google sign-in works in the Android app and on the PC (not on iPhone yet).');
+  if (!native) throw new Error('Google sign-in works in the Android app, on a Chromebook and on the PC (not on iPhone yet).');
+  if (chromeExt) return { x: (await import('./chrome')).extAuth };
   if (!plugin) {
     const { registerPlugin, Capacitor } = await import('@capacitor/core');
     // Older installs of the app don't have Google sign-in inside yet: only a new APK adds it.

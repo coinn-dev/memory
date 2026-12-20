@@ -1,12 +1,12 @@
 import { setPin } from '../lock';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { setSettings, useSettings, type Settings } from '../settings';
 import { listModels } from '../gemini';
 import { backups, googleSignIn, googleSignOut, restore, syncNow, syncOn } from '../sync';
 import { merge, raw } from '../store';
 import { requestNotify } from '../reminders';
 import { applyNow, checkUpdate, installApk, version, type Update } from '../ota';
-import { android, native } from '../native';
+import { chromeExt, googleAuth, native } from '../native';
 import { notesAsMarkdownZip, notesAsText, shareFile, shareText } from '../export';
 import { ago } from '../time';
 import { CalendarSettings } from './CalendarSettings';
@@ -127,12 +127,12 @@ export function SettingsView() {
         ) : (
           <Row
             label="Google"
-            sub={msg.g || (!android ? 'Works in the Android app and on the PC' : 'Not signed in')}
+            sub={msg.g || (!googleAuth ? 'Works in the Android app, on a Chromebook and on the PC' : 'Not signed in')}
             bad={!!msg.g}
           >
             <button
               class="pbtn"
-              disabled={!android || signing}
+              disabled={!googleAuth || signing}
               onClick={async () => {
                 setSigning(true);
                 try {
@@ -315,6 +315,8 @@ export function SettingsView() {
         </Row>
       </Group>
 
+      {chromeExt && <ChromebookGroup />}
+
       <Group title="Privacy">
         <Row label="Reminders" sub={msg.rem || 'With Done, In 1 hour and Directions right on them'}>
           <button class="tbtn" onClick={async () => note('rem', (await requestNotify()) ? 'Notifications are on' : 'Notifications are blocked in your phone settings')}>
@@ -403,6 +405,8 @@ export function SettingsView() {
                     ? `${upd.version} is ready`
                     : upd?.state === 'apk'
                       ? `${upd.version} needs a quick install`
+                      : upd?.state === 'zip'
+                        ? `${upd.version} is out: download it and reload Memory on chrome://extensions`
                       : 'Updates install by themselves')
           }
           bad={upd?.state === 'error'}
@@ -410,6 +414,10 @@ export function SettingsView() {
           {upd?.state === 'ready' ? (
             <button class="tbtn" onClick={() => applyNow(upd.id)}>
               Restart
+            </button>
+          ) : upd?.state === 'zip' ? (
+            <button class="tbtn" onClick={() => window.open(upd.zip, '_blank')}>
+              Download
             </button>
           ) : upd?.state === 'apk' ? (
             <button class="tbtn" onClick={async () => setUpdMsg(await installApk(upd.apk))}>
@@ -423,5 +431,32 @@ export function SettingsView() {
         </Row>
       </Group>
     </div>
+  );
+}
+
+/** Chromebook (the Chrome extension): open at sign-in, and the shortcut to open it from anywhere. */
+function ChromebookGroup() {
+  const [start, setStart] = useState(true);
+  useEffect(() => void import('../chrome').then(({ extGet }) => extGet('openAtStart', true).then(setStart)), []);
+  return (
+    <Group title="Chromebook" foot="Ctrl+Shift+M opens Memory from anywhere. Press the full-screen key, or put Memory on a desk of its own">
+      <label class="srow tap">
+        <div class="srow-l">
+          <div class="srow-t">Open when you sign in</div>
+          <div class="srow-s">Memory's window is ready when you start the Chromebook</div>
+        </div>
+        <input
+          class="switch"
+          type="checkbox"
+          role="switch"
+          checked={start}
+          onChange={async (e) => {
+            const on = (e.target as HTMLInputElement).checked;
+            setStart(on);
+            await (await import('../chrome')).extSet({ openAtStart: on });
+          }}
+        />
+      </label>
+    </Group>
   );
 }

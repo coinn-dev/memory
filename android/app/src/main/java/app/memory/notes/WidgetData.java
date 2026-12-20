@@ -142,6 +142,7 @@ final class WidgetData {
 
     /** Redraw every Memory widget. */
     static void refresh(Context c) {
+        Wallpaper.update(c);
         NextWidget.refresh(c);
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);

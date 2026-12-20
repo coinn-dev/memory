@@ -4,7 +4,7 @@ import { Icon } from '../icons';
 import { ago } from '../time';
 import { Group, More, Row } from './Group';
 import { CAL_STYLES, setSettings, useSettings } from '../settings';
-import { android } from '../native';
+import { android, chromeExt, googleAuth } from '../native';
 
 const KIND: Record<SourceKind, string> = { ics: 'Calendar link', notion: 'Notion', file: 'Uploaded file', google: 'Google account' };
 
@@ -102,7 +102,7 @@ export function CalendarSettings() {
       })}
 
       <Row label="Add a calendar">
-        {android && (
+        {googleAuth && (
           <button class="tbtn" onClick={google}>
             Google
           </button>
@@ -178,6 +178,31 @@ export function CalendarSettings() {
             {busy ? 'Refreshing…' : 'Refresh now'}
           </button>
         </Row>
+      )}
+
+      {(android || chromeExt) && (
+        <label class="srow tap">
+          <div class="srow-l">
+            <div class="srow-t">Wallpaper</div>
+            <div class="srow-s">Today, the month and what's coming up on your wallpaper, like on the PC. Best on a Chromebook or tablet</div>
+          </div>
+          <input
+            class="switch"
+            type="checkbox"
+            role="switch"
+            checked={!!st.wallpaper}
+            onChange={async (e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              setSettings({ wallpaper: on });
+              try {
+                await (await import('../widget')).setWallpaper(on);
+                setMsg(on ? 'Your wallpaper shows your day now' : 'Wallpaper updates are off. Pick another wallpaper in your device settings');
+              } catch (err: any) {
+                setMsg("Couldn't set the wallpaper: " + (err?.message ?? err));
+              }
+            }}
+          />
+        </label>
       )}
 
       <More label="Calendar style" sub={(CAL_STYLES.find(([id]) => id === st.calStyle) ?? CAL_STYLES[0])[1] + ' · on the widget and the PC desk card'}>

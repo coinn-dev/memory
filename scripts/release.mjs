@@ -15,7 +15,7 @@
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -116,6 +116,7 @@ console.log(nativeChanged ? `Android shell changed: phones will be asked to inst
 
 // 2. Web build, with the update address baked in
 run('npm run build', { VITE_UPDATE_URL: updateUrl });
+run('node scripts/ext.mjs'); // the Chromebook version (a Chrome extension) from the same build
 
 // 3. Signed APK (Java + Android SDK from Android Studio)
 const jdk = process.env.JAVA_HOME || join(homedir(), '.jdks', 'jbr-21.0.11');
@@ -151,6 +152,11 @@ const files = readdirSync('dist').map((f) => `"${f}"`).join(' ');
 const tar = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
 run(`"${tar}" -a -c -f "${join(root, out, zip)}" ${files}`, {}, join(root, 'dist')); // Windows tar: zip with forward-slash paths
 copyFileSync(apk, `${out}/Memory.apk`);
+// Chromebook: the extension in a folder called Memory, zipped
+rmSync('release/chromebook', { recursive: true, force: true });
+mkdirSync('release/chromebook', { recursive: true });
+cpSync('dist-ext', 'release/chromebook/Memory', { recursive: true });
+run(`"${tar}" -a -c -f "${join(root, out, 'Memory-chromebook.zip')}" Memory`, {}, join(root, 'release', 'chromebook'));
 // The newest PC build in release/ (Memory.exe or Memory-X.Y.Z.exe), by the version written inside it.
 const exeVersion = (f) => /MEMORY_EXE_VERSION=([0-9.]+);/.exec(readFileSync(f).toString('latin1'))?.[1];
 const exes = readdirSync('release')
@@ -170,7 +176,7 @@ if (existsSync(`${out}/Memory.exe`)) {
 }
 // The phone's updater only installs a bundle whose SHA-256 matches this.
 const checksum = createHash('sha256').update(readFileSync(join(root, out, zip))).digest('hex');
-writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, checksum, native: nativeRelease, apk: `${here}/Memory.apk`, ...pc }, null, 2));
+writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, checksum, native: nativeRelease, apk: `${here}/Memory.apk`, chromebook: `https://github.com/${cfg.repo}/releases/latest/download/Memory-chromebook.zip`, ...pc }, null, 2));
 
 if (local) {
   console.log(`\nBuilt Memory ${version}: ${apk} and the update bundle (not published).`);

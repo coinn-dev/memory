@@ -32,6 +32,8 @@ export interface Settings {
   morningBrief: boolean;
   /** Heads-ups for calendar events too. */
   notifyEvents: boolean;
+  /** Android: the desk card as the wallpaper. */
+  wallpaper: boolean;
 }
 
 const KEY = 'memory.settings';
@@ -56,6 +58,7 @@ const defaults: Settings = {
   notifyAhead: 10,
   morningBrief: true,
   notifyEvents: true,
+  wallpaper: false,
 };
 
 let s: Settings = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };

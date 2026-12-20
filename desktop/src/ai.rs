@@ -252,6 +252,76 @@ pub fn part_text(p: &Value) -> Option<&str> {
     (p["thought"] != true).then(|| p["text"].as_str()).flatten().filter(|t| !t.is_empty())
 }
 
+/// Backup models: each has its own quota, so when one is at its limit (429) or overloaded (503) the next answers.
+const BACKUPS: [&str; 4] = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+/// Model → when it may be asked again (ms).
+static RESTING: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
+
+fn pretty(m: &str) -> String {
+    let m = m.trim_start_matches("gemini-").trim_end_matches("-latest").replace('-', " ");
+    m.split(' ').map(|w| { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }).collect::<Vec<_>>().join(" ")
+}
+
+/// Next midnight in California (when daily quotas reset), as ms.
+fn pacific_midnight() -> i64 {
+    use chrono::{Duration, TimeZone};
+    let tz = chrono_tz::America::Los_Angeles;
+    let now = chrono::Utc::now().with_timezone(&tz);
+    let mid = (now.date_naive() + Duration::days(1)).and_hms_opt(0, 0, 0).unwrap_or_default();
+    tz.from_local_datetime(&mid).earliest().map(|d| d.timestamp_millis()).unwrap_or(crate::time::now_ms() + 3_600_000)
+}
+
+/// One streaming request: the chosen model unless it's resting, then the backups. Drops "thinking" for a
+/// model that refuses it. Returns the response and the model that answered.
+fn send_any(key: &str, model: &str, body: &Value) -> Result<(ureq::http::Response<ureq::Body>, String), String> {
+    let now = crate::time::now_ms();
+    let mut order = vec![model.to_string()];
+    order.extend(BACKUPS.iter().filter(|m| **m != model).map(|m| m.to_string()));
+    let mut last_err = None;
+    for m in order {
+        if RESTING.lock().map(|r| r.get(&m).is_some_and(|t| *t > now)).unwrap_or(false) {
+            continue;
+        }
+        let url = format!("{BASE}/models/{m}:streamGenerateContent?alt=sse");
+        let mut body = body.clone();
+        let think = thinking(&m);
+        if !think.is_null() {
+            body["generationConfig"] = think;
+        }
+        let mut resp = agent().post(&url).header("x-goog-api-key", key).send_json(&body).map_err(|e| e.to_string())?;
+        if resp.status().as_u16() == 400 && body.get("generationConfig").is_some() {
+            let b = resp.body_mut().read_to_string().unwrap_or_default();
+            if !b.to_lowercase().contains("think") {
+                return Err(api_error(400, &b));
+            }
+            NO_THINK.lock().map(|mut s| s.insert(m.clone())).ok();
+            body.as_object_mut().map(|o| o.remove("generationConfig"));
+            resp = agent().post(&url).header("x-goog-api-key", key).send_json(&body).map_err(|e| e.to_string())?;
+        }
+        let status = resp.status().as_u16();
+        let backup = m != model;
+        if status == 200 || !(status == 429 || status == 503 || (backup && status == 404)) {
+            if status != 200 {
+                let b = resp.body_mut().read_to_string().unwrap_or_default();
+                return Err(api_error(status, &b));
+            }
+            return Ok((resp, m));
+        }
+        let b = resp.body_mut().read_to_string().unwrap_or_default();
+        let until = match status {
+            429 if b.contains("PerDay") || b.to_lowercase().contains("per day") || b.to_lowercase().contains("daily") => pacific_midnight(),
+            429 => now + 60_000,
+            503 => now + 30_000,
+            _ => now + 86_400_000,
+        };
+        RESTING.lock().map(|mut r| r.insert(m.clone(), until)).ok();
+        if !backup || last_err.is_none() {
+            last_err = Some(api_error(status, &b));
+        }
+    }
+    Err(last_err.unwrap_or_else(|| "Every Gemini model is at its limit for now. Try again in a minute.".into()))
+}
+
 /// Streams the answer as `Text` events. When the model calls tools, each call is sent to the UI thread as
 /// `Call`, its result goes back to the model, and the model continues (up to a few rounds).
 #[allow(clippy::too_many_arguments)]
@@ -274,40 +344,24 @@ pub fn ask(
         let system = persona(&notes_text, &about, &events);
         let mut contents: Vec<Value> =
             history.iter().map(|(u, t)| json!({ "role": if *u { "user" } else { "model" }, "parts": [{ "text": t }] })).collect();
-        let url = format!("{BASE}/models/{model}:streamGenerateContent?alt=sse");
+        let mut model = model;
+        let mut note = String::new();
         let mut out = String::new();
         for _round in 0..6 {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let mut body = json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": contents, "tools": tools() });
-            // Speed: keep Gemini's "thinking" to a minimum (most of the wait); drop it if the model refuses.
-            let think = thinking(&model);
-            if !think.is_null() {
-                body["generationConfig"] = think;
-            }
-            let mut resp = match agent().post(&url).header("x-goog-api-key", &key).send_json(&body) {
-                Ok(r) => r,
-                Err(e) => return send(AiEvent::Error(e.to_string())),
-            };
-            if resp.status().as_u16() == 400 && body.get("generationConfig").is_some() {
-                let b = resp.body_mut().read_to_string().unwrap_or_default();
-                if b.to_lowercase().contains("think") {
-                    NO_THINK.lock().map(|mut s| s.insert(model.clone())).ok();
-                    body.as_object_mut().map(|o| o.remove("generationConfig"));
-                    resp = match agent().post(&url).header("x-goog-api-key", &key).send_json(&body) {
-                        Ok(r) => r,
-                        Err(e) => return send(AiEvent::Error(e.to_string())),
-                    };
-                } else {
-                    return send(AiEvent::Error(api_error(400, &b)));
+            let body = json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": contents, "tools": tools() });
+            let resp = match send_any(&key, &model, &body) {
+                Ok((r, used)) => {
+                    if used != model {
+                        note = format!("\n\n({} answered: {} is at its limit for now)", pretty(&used), pretty(&model));
+                        model = used; // finish the conversation on the same model
+                    }
+                    r
                 }
-            }
-            let status = resp.status().as_u16();
-            if status != 200 {
-                let b = resp.body_mut().read_to_string().unwrap_or_default();
-                return send(AiEvent::Error(api_error(status, &b)));
-            }
+                Err(e) => return send(AiEvent::Error(e)),
+            };
             let reader = BufReader::new(resp.into_body().into_reader());
             let mut parts: Vec<Value> = vec![];
             let mut sep = !out.is_empty();
@@ -333,6 +387,10 @@ pub fn ask(
             }
             let calls: Vec<Value> = parts.iter().filter_map(|p| p.get("functionCall").cloned()).collect();
             if calls.is_empty() {
+                if !note.is_empty() {
+                    out.push_str(&note);
+                    send(AiEvent::Text(out.clone()));
+                }
                 break;
             }
             let mut responses = vec![];

@@ -25,3 +25,6 @@ memory-backup-*.json
 
 # Google sign-in IDs: kept off GitHub (push protection blocks the client secret); release builds bake them in
 google-client.json
+
+# Chromebook extension build
+dist-ext/

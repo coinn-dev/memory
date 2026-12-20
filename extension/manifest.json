@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Memory",
+  "version": "0.0.0",
+  "description": "Your notes, calendar and day on one page, on your Chromebook's desktop.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwUmu3Gear3dxeKgkyNLnzQLqeglJmfky5tEyBdHWeRQactAtQMEmHtItIzR5dkR4YS/VOkVAs+WOtgjzRvJ9NhubH1yZKtOBzwdtL7k9POBDianfiyVmTSurvYGdmcfAGFWf9w+IfE/ff105LnBmBulYU5tomkPG3V8uWd8i9eYgG1DAsiekF1AWqkpEMVpQ5VsUwJBKT9OA4MiiWm5hIHjq3VoXGH2YyTYIREg6H5ntQ2xx/YCGYj55IY6ah4T4h41YExo6QjyId8RRhom+7o73ycf+3DHJjA+LCQTZ9sCc38bmmpwzAmbdaqR75SgLTgAa7e5OZMTmhIcaJbTj2wIDAQAB",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "Open Memory", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["storage", "unlimitedStorage", "alarms", "notifications", "identity", "wallpaper"],
+  "host_permissions": ["<all_urls>"],
+  "commands": { "open": { "suggested_key": { "default": "Ctrl+Shift+M" }, "description": "Open Memory" } },
+  "oauth2": { "client_id": "1004837107413-poeerj9b5q33qaf67uq4h7prdgvul60t.apps.googleusercontent.com", "scopes": ["https://www.googleapis.com/auth/drive.appdata"] },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

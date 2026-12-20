@@ -371,6 +371,42 @@ function thinking(model: string) {
   return /gemini-2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : { thinkingConfig: { thinkingLevel: 'low' } };
 }
 
+/*
+ * When a model hits its limit (429) or is overloaded (503), the next one answers instead: each model
+ * has its own quota. A model at its limit rests for a minute, or until the daily reset when it says so.
+ */
+const BACKUPS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const resting = new Map<string, number>();
+const nextPacificMidnight = () => {
+  const now = new Date();
+  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+  const mid = new Date(la);
+  mid.setHours(24, 0, 0, 0);
+  return +now + (+mid - +la);
+};
+export const prettyModel = (m: string) =>
+  m.replace(/^gemini-/, '').replace(/-latest$/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** The model that will answer: the chosen one unless it's resting, then the first backup that isn't. */
+async function postAny(key: string, model: string, body: object, signal: AbortSignal): Promise<{ r: Response; used: string }> {
+  const order = [model, ...BACKUPS.filter((m) => m !== model)];
+  let last: Response | undefined;
+  for (const m of order) {
+    if ((resting.get(m) ?? 0) > Date.now()) continue;
+    const r = await post(key, m, body, signal);
+    if (r.status !== 429 && r.status !== 503 && !(r.status === 404 && m !== model)) return { r, used: m };
+    if (r.status === 429) {
+      const t = await r.clone().text();
+      resting.set(m, /per ?day|daily|PerDay/i.test(t) ? nextPacificMidnight() : Date.now() + 60e3);
+    } else if (r.status === 503) resting.set(m, Date.now() + 30e3);
+    else resting.set(m, Date.now() + 864e5); // backup this key can't use
+    last = r;
+  }
+  if (last) return { r: last, used: model };
+  // everything is resting: ask the chosen model anyway (its error explains)
+  return { r: await post(key, model, body, signal), used: model };
+}
+
 async function post(key: string, model: string, body: object, signal: AbortSignal): Promise<Response> {
   const go = (b: object) =>
     fetch(`${BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
@@ -398,9 +434,14 @@ export function warmUp() {
 
 async function* converse(key: string, model: string, system: string, contents: any[], signal: AbortSignal, exec: Exec, tools = true): AsyncGenerator<string> {
   let out = '';
+  let note = '';
   for (let round = 0; round < 6; round++) {
-    const r = await post(key, model, { systemInstruction: { parts: [{ text: system }] }, contents, ...(tools && { tools: TOOLS }) }, signal);
+    const { r, used } = await postAny(key, model, { systemInstruction: { parts: [{ text: system }] }, contents, ...(tools && { tools: TOOLS }) }, signal);
     if (!r.ok) await fail(r);
+    if (used !== model) {
+      note = `\n\n(${prettyModel(used)} answered: ${prettyModel(model)} is at its limit for now)`;
+      model = used; // finish the conversation on the same model
+    }
 
     const reader = r.body!.getReader();
     const dec = new TextDecoder();
@@ -425,7 +466,10 @@ async function* converse(key: string, model: string, system: string, contents: a
     }
 
     const calls = parts.filter((p) => p.functionCall);
-    if (!calls.length) return;
+    if (!calls.length) {
+      if (note) yield out + note;
+      return;
+    }
     const results: object[] = [];
     for (const { functionCall: c } of calls) {
       try {

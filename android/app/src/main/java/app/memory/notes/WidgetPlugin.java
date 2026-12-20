@@ -27,6 +27,17 @@ public class WidgetPlugin extends Plugin {
         }
     }
 
+    /** The desk card as the wallpaper (Chromebooks, tablets): on or off. */
+    @PluginMethod
+    public void setWallpaper(PluginCall call) {
+        try {
+            Wallpaper.set(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
+            call.resolve();
+        } catch (Throwable e) {
+            call.reject("wallpaper: " + e);
+        }
+    }
+
     @PluginMethod
     public void takeActions(PluginCall call) {
         try {

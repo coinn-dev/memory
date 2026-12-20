@@ -36,6 +36,7 @@ ready.then(async () => {
   mark('calendars started');
   startWidget();
   mark('widget started');
+  import('./chrome').then(({ startExt }) => startExt());
   startOta(); // tells the updater this version starts fine (skipped in safe mode, so a bad version rolls back)
   setTimeout(() => (mark('ready'), otaStable()), 15000); // ran fine for a while: a good start
 });
@@ -53,6 +54,6 @@ if (native) {
     const launch = await CapApp.getLaunchUrl();
     if (launch?.url) ready.then(() => openLink(launch.url));
   });
-} else if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+} else if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'chrome-extension:') {
   navigator.serviceWorker.register('./sw.js');
 }

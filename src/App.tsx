@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useRoute } from './router';
+import { go, useRoute } from './router';
 import { Icon, type IconName } from './icons';
-import { ready } from './store';
+import { create, ready } from './store';
 import { Home } from './views/Home';
 import { Notes } from './views/Notes';
 import { Editor } from './views/Editor';
@@ -24,7 +24,30 @@ const NAV: [string, string, IconName][] = [
   ['settings', 'Settings', 'settings'],
 ];
 
+/**
+ * Keyboard shortcuts, the same as Memory on the PC (handy on a Chromebook or with a keyboard):
+ * Ctrl+N new note, Ctrl+K or Ctrl+F search, Ctrl+1–5 the tabs, Esc closes a note.
+ */
+function shortcuts(e: KeyboardEvent) {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName) || (e.target as HTMLElement)?.isContentEditable;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.shiftKey && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'n') return e.preventDefault(), go('note/' + create('note').id);
+    if (k === 'k' || k === 'f') {
+      e.preventDefault();
+      go('notes');
+      setTimeout(() => (document.querySelector('.search input') as HTMLInputElement | null)?.focus(), 60);
+      return;
+    }
+    const tab = NAV[Number(e.key) - 1];
+    if (tab) return e.preventDefault(), go(tab[0]);
+  }
+  if (e.key === 'Escape' && !typing && location.hash.startsWith('#/note/') && !document.querySelector('.sheet')) go('notes');
+}
+
 export function App() {
+  useEffect(() => (addEventListener('keydown', shortcuts), () => removeEventListener('keydown', shortcuts)), []);
   const [r0 = 'home', r1, r2] = useRoute();
   const [loaded, setLoaded] = useState(false);
   useEffect(() => void ready.then(() => setLoaded(true)), []);

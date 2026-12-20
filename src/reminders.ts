@@ -1,6 +1,6 @@
 import { all, get, put, subscribe, toggleItem, type Link, type Note } from './store';
 import { fmtDue, nextAfter, occurrences } from './time';
-import { native } from './native';
+import { chromeExt, native } from './native';
 import { go } from './router';
 import { settings, subscribeSettings } from './settings';
 import { entries as calEntries, sourceName, subscribeCal } from './cal';
@@ -123,7 +123,11 @@ async function setup() {
 
 async function apply() {
   const list = entries();
-  if (native) {
+  if (chromeExt) {
+    // Chromebook: the extension's background worker shows them, even with Memory's window closed.
+    const { extSet } = await import('./chrome');
+    await extSet({ reminders: list, remindersAt: Date.now() });
+  } else if (native) {
     const { LocalNotifications: L } = await import('@capacitor/local-notifications');
     if ((await L.checkPermissions()).display !== 'granted') return;
     await setup();
@@ -164,6 +168,7 @@ export function schedule() {
 }
 
 export async function requestNotify(): Promise<boolean> {
+  if (chromeExt) return schedule(), true; // allowed by the extension itself
   if (native) {
     const { LocalNotifications: L } = await import('@capacitor/local-notifications');
     const ok = (await L.requestPermissions()).display === 'granted';
@@ -194,6 +199,7 @@ export async function startReminders() {
   subscribeCal(schedule);
   subscribeSettings(schedule);
   schedule();
+  if (chromeExt) import('./chrome').then(({ onExtActions }) => onExtActions((a) => a.type === 'done' && markDone(a.noteId, a.itemId)));
   if (native) {
     const { LocalNotifications: L } = await import('@capacitor/local-notifications');
     L.addListener('localNotificationActionPerformed', async (a) => {

@@ -130,6 +130,7 @@ public class MemoryWidget extends AppWidgetProvider {
 
     /** Just after midnight: yesterday's page sits on top, then tears away to show today. */
     private void newDay(Context c) {
+        Wallpaper.update(c);
         final PendingResult done = goAsync();
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);

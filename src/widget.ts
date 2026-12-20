@@ -1,5 +1,5 @@
 import { settings, subscribeSettings } from './settings';
-import { android as native } from './native'; // the widget is Android-only
+import { android as native, chromeExt } from './native'; // the widget is Android-only; the wallpaper also on Chromebooks
 import { mark } from './diag';
 import { all, colorOf, subscribe, toggleItem } from './store';
 import { calPrefs, entries, gist, subscribeCal, type Entry } from './cal';
@@ -86,7 +86,40 @@ async function pull() {
   } catch {}
 }
 
+/**
+ * Chromebook: what the wallpaper shows, for the extension's background worker, which draws it and
+ * keeps it current (at midnight too) while Memory's window is closed.
+ */
+async function pushWall() {
+  const s = snapshot();
+  const now = Date.now();
+  const dpr = devicePixelRatio || 1;
+  const { extSet } = await import('./chrome');
+  await extSet({
+    wall: {
+      on: !!settings().wallpaper,
+      style: s.style,
+      weekStart: s.weekStart,
+      marks: s.marks,
+      entries: s.entries.filter((e) => Math.max(e.e, e.s) >= new Date(now).setHours(0, 0, 0, 0) && e.s < now + 15 * DAY).slice(0, 60),
+      W: Math.round(screen.width * dpr),
+      H: Math.round(screen.height * dpr),
+      dpr,
+      dark: matchMedia('(prefers-color-scheme: dark)').matches,
+      at: now,
+    },
+  });
+}
+
 export function startWidget() {
+  if (chromeExt) {
+    const soon = () => (clearTimeout(timer), (timer = setTimeout(() => pushWall().catch(() => {}), 1200)));
+    subscribe(soon);
+    subscribeCal(soon);
+    subscribeSettings(soon);
+    soon();
+    return;
+  }
   if (!native) return;
   const soon = () => (clearTimeout(timer), (timer = setTimeout(push, 1200)));
   subscribe(soon);
@@ -96,4 +129,12 @@ export function startWidget() {
   subscribeCal(soon);
   pull().then(push);
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? pull().then(soon) : push()));
+}
+
+/** The desk card as the wallpaper (Chromebooks and tablets), kept up to date by the app's native side. */
+export async function setWallpaper(on: boolean) {
+  if (chromeExt) return pushWall();
+  const b = await bridge();
+  if (!b) return;
+  await b.x.setWallpaper({ on });
 }

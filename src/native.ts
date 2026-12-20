@@ -10,3 +10,8 @@ const platform: string = (globalThis as any).Capacitor?.getPlatform?.() ?? 'web'
 export const android = native && platform === 'android';
 /** The iPhone app. */
 export const ios = native && platform === 'ios';
+
+/** Memory as a Chrome extension (Chromebooks): its own window, reminders, wallpaper and Google sign-in via Chrome. */
+export const chromeExt: boolean = location.protocol === 'chrome-extension:' && !!(globalThis as any).chrome?.runtime?.id;
+/** Google sign-in on this device: the Android app or the Chrome extension (the PC has its own). */
+export const googleAuth = android || chromeExt;

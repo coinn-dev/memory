@@ -1,4 +1,4 @@
-import { ios, native } from './native';
+import { chromeExt, ios, native } from './native';
 import { settings } from './settings';
 
 /*
@@ -20,6 +20,7 @@ export type Update =
   | { state: 'none' | 'web' }
   | { state: 'ready'; version: string; id: string }
   | { state: 'apk'; version: string; apk: string }
+  | { state: 'zip'; version: string; zip: string }
   | { state: 'error'; msg: string };
 
 export const version = __APP_VERSION__;
@@ -42,7 +43,7 @@ export function onUpdate(f: (u: Update) => void) {
   return () => void subs.delete(f);
 }
 const tell = (u: Update) => {
-  if (u.state === 'apk' || u.state === 'ready' || latest.state === 'apk' || latest.state === 'ready') {
+  if (u.state === 'apk' || u.state === 'ready' || u.state === 'zip' || latest.state === 'apk' || latest.state === 'ready' || latest.state === 'zip') {
     if (u.state !== 'error') latest = u;
   }
   subs.forEach((f) => f(latest));
@@ -54,6 +55,17 @@ export async function checkUpdate(): Promise<Update> {
 }
 
 async function check(): Promise<Update> {
+  if (chromeExt) {
+    // Chromebook: an extension added by hand can't replace itself, so say when there's a new one to download.
+    const url = settings().updateUrl;
+    if (!url) return { state: 'none' };
+    try {
+      const m = await (await fetch(url, { cache: 'no-store' })).json();
+      return m.chromebook && newer(m.version, version) ? { state: 'zip', version: m.version, zip: m.chromebook } : { state: 'none' };
+    } catch (e: any) {
+      return { state: 'error', msg: e.message || String(e) };
+    }
+  }
   if (!native) {
     await (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {});
     return { state: 'web' };
@@ -121,6 +133,13 @@ async function current(): Promise<string | null> {
 
 /** Call once the app has started fine (not in safe mode). Without it, a new bundle is rolled back. */
 export async function startOta() {
+  if (chromeExt) {
+    let last = 0;
+    const auto = () => Date.now() - last > 6 * 3600e3 && ((last = Date.now()), checkUpdate());
+    setTimeout(auto, 5000);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && auto());
+    return;
+  }
   if (!native) return;
   const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
   // A version that was rolled back: remember it so it isn't downloaded again.
