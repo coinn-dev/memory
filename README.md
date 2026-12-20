@@ -8,7 +8,7 @@ A quiet notes app and paper calendar for Android and Windows. Your day on one pa
 |---|---|
 | **Android phone** | [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) |
 | **Windows PC** | [Memory.exe](https://github.com/coinn-dev/memory/releases/latest/download/Memory.exe) |
-| **Chromebook** | [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) (see [Install on Chromebook](#install-on-chromebook)) |
+| **Chromebook** | [Memory-chromebook.zip](https://github.com/coinn-dev/memory/releases/latest/download/Memory-chromebook.zip) (see [Install on Chromebook](#install-on-chromebook)) |
 | **iPhone** (with AltStore) | [Memory.ipa](https://github.com/coinn-dev/memory/releases/latest/download/Memory.ipa) |
 
 All versions: [Releases](https://github.com/coinn-dev/memory/releases)
@@ -30,26 +30,28 @@ Android may show a Play Protect message because Memory isn't from the Play Store
 
 ## Install on Chromebook
 
-Chromebooks (and Chromebook Plus) run the Android version of Memory. Installing it takes a few one-time steps, because Memory isn't from the Play Store.
+Memory runs on a Chromebook (or Chromebook Plus) as a Chrome app: its own full-screen window, reminders, and your day on the wallpaper. No Linux, no terminal, nothing to pay.
 
-1. **Turn on Linux.** Settings → About ChromeOS → Developers → Linux development environment → **Set up**, and follow the steps (about 5 minutes).
-2. **Allow Android installs.** On the same page, open **Develop Android apps** and switch on **Enable ADB debugging**. The Chromebook restarts.
-   ChromeOS may warn that this (or switching it off again later) resets the Chromebook, so back up anything that's only stored on it first.
-3. **Download Memory.** Open the [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) link in Chrome. Then, in the **Files** app, drag **Memory.apk** from Downloads into **Linux files**.
-4. **Install it.** Open the **Terminal** app, choose **Penguin**, and paste these lines one at a time (Ctrl+Shift+V pastes):
-   ```
-   sudo apt install -y adb
-   adb connect arc
-   adb install Memory.apk
-   ```
-   After `adb connect arc` a box asks to allow debugging: tick **Always allow** and press **Allow**, then run the last line. It ends with **Success**.
-5. **Open Memory** from the launcher, then in **Settings → Sync** sign in with Google to bring your notes over.
+1. Download **[Memory-chromebook.zip](https://github.com/coinn-dev/memory/releases/latest/download/Memory-chromebook.zip)**.
+2. In the **Files** app, open the zip and drag the **Memory** folder into **My files** (keep it there: Chrome runs Memory from that folder).
+3. In Chrome, go to **chrome://extensions** and switch on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the **Memory** folder.
 
-**Wallpaper:** in **Calendar settings**, turn on **Wallpaper** to put today's page, the month and what's coming up on your desktop, like Memory on Windows. It keeps itself current.
+Memory opens in its own window. Sign in with **Settings → Sync → Google** (it uses the Google account your Chromebook is signed in with) to bring your notes over.
 
-**Keyboard:** Ctrl+N new note, Ctrl+K or Ctrl+F search, Ctrl+1–5 switch tabs, Esc closes a note.
+- **Open it:** press **Ctrl+Shift+M** from anywhere, or click Memory in Chrome's toolbar. It opens by itself when you sign in to the Chromebook (Settings → Chromebook to turn that off).
+- **Full screen or its own desk:** press the full-screen key, or put Memory on a desk of its own (overview key → **+ New desk**).
+- **Wallpaper:** in **Calendar settings**, turn on **Wallpaper** to put today's page, the month and what's coming up on your desktop. It keeps itself current, at midnight too.
+- **Reminders** pop up even when Memory's window is closed, with **Done** and **In 1 hour** on them.
+- **Keyboard:** Ctrl+N new note, Ctrl+K or Ctrl+F search, Ctrl+1–5 switch tabs, Esc closes a note.
 
-There's no home-screen widget on ChromeOS; the wallpaper does that job. **Updates** install by themselves, like on a phone, so you only need the terminal once.
+**Updates:** Memory tells you when there's a new version. Download the new zip, drag its **Memory** folder over the old one (replace), then press the **Reload** arrow on Memory in chrome://extensions. Don't remove Memory there: that would delete the notes kept on this Chromebook (they're safe in Google Drive if you've signed in).
+
+<details>
+<summary>Prefer the Android app on a Chromebook?</summary>
+
+It works too, but installing it needs Linux and the terminal once: Settings → About ChromeOS → Developers → turn on Linux, then **Develop Android apps → Enable ADB debugging** (ChromeOS may need to reset the Chromebook for this). Put [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) in **Linux files**, open **Terminal → Penguin** and run `sudo apt install -y adb`, `adb connect arc` (allow the prompt), `adb install Memory.apk`.
+</details>
 
 ## Install on iPhone
 
