@@ -17,7 +17,8 @@ fn harness_sized(size: egui::Vec2) -> (Harness<'static, MemoryApp>, std::path::P
     let dir = std::env::temp_dir().join(format!("memory-ui-{}", crate::model::uid()));
     std::fs::create_dir_all(&dir).unwrap();
     std::env::set_var("APPDATA", &dir); // isolated data folder, set before the store loads
-    let app = MemoryApp::new(&egui::Context::default());
+    let mut app = MemoryApp::new(&egui::Context::default());
+    app.settings.signin_asked = true; // the sign-in question is tested on its own
     let mut b = Harness::builder().with_size(size);
     if !cfg!(windows) {
         b = b.allow_missing_glyphs(); // Segoe MDL2 icons only exist on Windows (Linux CI draws boxes)
@@ -32,6 +33,7 @@ fn harness_sized(size: egui::Vec2) -> (Harness<'static, MemoryApp>, std::path::P
                 let ctx = ui.ctx().clone();
                 app.tick(&ctx);
                 app.draw(ui);
+                app.signin_ask(&ctx);
             },
             app,
         );
@@ -282,4 +284,30 @@ fn clipboard_shortcuts_become_events() {
     let mut raw = egui::RawInput { events: vec![key(Key::C, ctrl), key(Key::X, ctrl), key(Key::A, egui::Modifiers::NONE)], ..Default::default() };
     crate::clip::translate(&mut raw);
     assert!(matches!(raw.events[..], [egui::Event::Copy, egui::Event::Cut, egui::Event::Key { key: Key::A, .. }]));
+}
+
+/// First start without sync: Memory asks to sign in, and "Not now" is remembered.
+#[test]
+fn signin_question() {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut h, _dir) = harness();
+    h.state_mut().settings.signin_asked = false;
+    step(&mut h);
+    step(&mut h);
+    h.get_by_label_contains("Your notes get backed up every day");
+    h.get_by_label("Not now").click();
+    step(&mut h);
+    assert!(h.state().settings.signin_asked);
+    assert!(h.query_by_label_contains("Your notes get backed up every day").is_none());
+}
+
+/// Private notes from the phone are kept and synced, but never shown on the PC.
+#[test]
+fn private_notes_hidden() {
+    let mut n: crate::model::Note = serde_json::from_str(r#"{"id":"p1","title":"Private note","type":"note","body":"","items":[],"created":1,"updated":2,"vault":true,"sealed":"v1:abc"}"#).unwrap();
+    assert!(n.private() && n.hidden());
+    let json = serde_json::to_string(&n).unwrap();
+    assert!(json.contains("\"sealed\":\"v1:abc\"") && json.contains("\"vault\":true"), "synced untouched");
+    n.extra.remove("vault");
+    assert!(!n.hidden());
 }

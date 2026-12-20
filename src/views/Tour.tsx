@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { setSettings } from '../settings';
+import { setSettings, settings } from '../settings';
 
 const CARDS: [string, string][] = [
   ['Today', 'Your day on one page: the next three things, and a quiet pencil note when something slips. Tick things off right there.'],
@@ -87,6 +87,51 @@ export function KeyAsk() {
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * Asked once (first start, or an existing copy that isn't signed in): sign in with Google so your notes are
+ * backed up and on all your devices. "Not now" is respected for good; it stays in Settings → Sync.
+ */
+export function SignInAsk() {
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const first = !settings().toured;
+  return (
+    <div class="tour" role="dialog" aria-modal="true" aria-labelledby="signin-t">
+      <div class="tour-card">
+        <p class="tour-step">{first ? 'Welcome to Memory' : 'Keep your notes safe'}</p>
+        <h2 id="signin-t">Sign in with Google?</h2>
+        <p>Your notes get backed up every day and appear on your phone, PC and Chromebook. They're kept in a private Memory folder in your own Google Drive that only Memory can open.</p>
+        <p class="faint">You can also use Memory without signing in. Your notes then stay only on this device.</p>
+        {msg && <p class="faint">{msg}</p>}
+        <div class="row">
+          <button type="button" class="ghost faint" onClick={() => setSettings({ signInAsked: true })}>
+            Not now
+          </button>
+          <div class="grow" />
+          <button
+            class="pill solid"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setMsg('Opening Google…');
+              try {
+                await (await import('../sync')).googleSignIn();
+                setSettings({ signInAsked: true });
+              } catch (e: any) {
+                setMsg("Couldn't sign in: " + (e?.message ?? e) + '. You can try again later in Settings → Sync');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Sign in with Google
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

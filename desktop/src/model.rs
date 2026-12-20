@@ -164,6 +164,17 @@ impl Note {
     pub fn is_empty(&self) -> bool {
         self.title.trim().is_empty() && self.body.trim().is_empty() && self.items.iter().all(|i| i.text.trim().is_empty())
     }
+    /// A private note (encrypted with the private-notes password on the phone or Chromebook). The PC keeps
+    /// and syncs it untouched but never shows it: not in lists, the calendar, the desk card or the wallpaper.
+    pub fn private(&self) -> bool {
+        self.extra.get("vault").and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    /// Not shown anywhere: deleted, or private.
+    pub fn hidden(&self) -> bool {
+        self.deleted || self.private()
+    }
+
     pub fn display_title(&self) -> &str {
         if self.title.trim().is_empty() { "Untitled" } else { &self.title }
     }
@@ -245,9 +256,14 @@ impl Store {
 
     /// Live notes: pinned first, then most recently edited.
     pub fn live(&self) -> Vec<&Note> {
-        let mut v: Vec<&Note> = self.notes.iter().filter(|n| !n.deleted).collect();
+        let mut v: Vec<&Note> = self.notes.iter().filter(|n| !n.hidden()).collect();
         v.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.updated.cmp(&a.updated)));
         v
+    }
+
+    /// How many private notes there are (kept and synced, opened on the phone or Chromebook).
+    pub fn private_count(&self) -> usize {
+        self.notes.iter().filter(|n| n.private() && !n.deleted).count()
     }
 
     pub fn get(&self, id: &str) -> Option<&Note> {

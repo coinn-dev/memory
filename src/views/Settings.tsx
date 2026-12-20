@@ -1,6 +1,9 @@
 import { setPin } from '../lock';
 import { useEffect, useState } from 'preact/hooks';
 import { ACCENTS, setSettings, useSettings, type Settings } from '../settings';
+import { vaultSetUp } from '../vault';
+import { go } from '../router';
+import { privateCount } from '../store';
 import { listModels } from '../gemini';
 import { backups, googleSignIn, googleSignOut, restore, syncNow, syncOn } from '../sync';
 import { merge, raw } from '../store';
@@ -332,6 +335,23 @@ export function SettingsView() {
             Test
           </button>
         </Row>
+      </Group>
+
+      <Group title="Private notes" foot="Encrypted with a password only you know. Nobody can reset it, so keep it somewhere safe">
+        <Row label="Private notes" sub={vaultSetUp() ? (privateCount() ? `${privateCount()} private` : 'None yet') : 'Hidden and encrypted notes, behind a password'}>
+          <button class="tbtn" onClick={() => go('private')}>
+            {vaultSetUp() ? 'Open' : 'Set up'}
+          </button>
+        </Row>
+        {vaultSetUp() && (
+          <label class="srow tap">
+            <div class="srow-l">
+              <div class="srow-t">Hide from Notes</div>
+              <div class="srow-s">No Private notes row in Notes. Open them from here instead</div>
+            </div>
+            <input class="switch" type="checkbox" role="switch" checked={s.privateHidden} onChange={(e) => setSettings({ privateHidden: (e.target as HTMLInputElement).checked })} />
+          </label>
+        )}
       </Group>
 
       {chromeExt && <ChromebookGroup />}

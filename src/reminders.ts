@@ -1,6 +1,7 @@
 import { all, get, put, subscribe, toggleItem, type Link, type Note } from './store';
 import { fmtDue, nextAfter, occurrences } from './time';
 import { chromeExt, native } from './native';
+import { isMaps } from './views/Links';
 import { go } from './router';
 import { settings, subscribeSettings } from './settings';
 import { entries as calEntries, sourceName, subscribeCal } from './cal';
@@ -36,7 +37,7 @@ function hash(s: string) {
 }
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const directions = (links?: Link[]) => links?.find((l) => /maps|geo:/i.test(l.url))?.url;
+const directions = (links?: Link[]) => links?.find((l) => isMaps(l.url))?.url;
 
 function forTask(out: Entry[], key: string, text: string, from: string, due: number, repeat: Note['repeat'], slot: Note['slot'], lead: number | undefined, links: Link[] | undefined, noteId: string, itemId?: string, check = false) {
   const nav = directions(links);

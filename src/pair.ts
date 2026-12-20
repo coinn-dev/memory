@@ -32,6 +32,18 @@ export function pairCode(withAi = true): string {
 
 export const pairLink = (code: string) => `memory://pair?c=${code}`;
 
+/** What a pairing code holds, without applying it (undefined when it isn't one). */
+function peek(input: string): Pair | undefined {
+  const m = /MEM1-[A-Za-z0-9_-]+/.exec(input.trim());
+  if (!m) return;
+  try {
+    const p = JSON.parse(unb64url(m[0].slice(PREFIX.length)));
+    return p?.t ? p : undefined;
+  } catch {
+    return;
+  }
+}
+
 /** Accepts a code, a memory://pair link, or a #/pair/ URL. Returns an error message or ''. */
 export function applyPair(input: string): string {
   const m = /MEM1-[A-Za-z0-9_-]+/.exec(input.trim());
@@ -61,9 +73,26 @@ export function openLink(url: string) {
   const path = m[1].replace(/^\/+|\/+$/g, '');
   const q = new URLSearchParams(m[2] ?? '');
   if (path === 'pair') {
-    const err = applyPair(q.get('c') ?? '');
+    // A link can come from anywhere (a web page, a message), and pairing sends your notes to whoever made
+    // the code. So it's never applied without asking, and it says plainly when it replaces your sync.
     go('settings');
-    setTimeout(() => alert(err || 'Paired. Your notes are syncing to this phone now.'), 300);
+    setTimeout(() => {
+      const code = q.get('c') ?? '';
+      const p = peek(code);
+      if (!p) return alert("That link isn't a working Memory pairing code. Nothing was changed.");
+      const s = settings();
+      const replacing = !!s.ghToken && s.ghToken !== p.t;
+      const ok = confirm(
+        'Pair this device?\n\n' +
+          'Only continue if this code came from your own Memory (your PC or another device of yours). ' +
+          "Pairing with someone else's code would send your notes to them.\n\n" +
+          (replacing ? 'This device already syncs. Pairing replaces that: it will sync with the device that made this code instead.\n\n' : '') +
+          'Pair now?',
+      );
+      if (!ok) return;
+      const err = applyPair(code);
+      alert(err || 'Paired. Your notes are syncing to this device now.');
+    }, 300);
   } else if (path.startsWith('note/')) go(path);
   else if (path.startsWith('day/')) go('calendar/' + path.slice(4));
   else if (path === 'add') go('calendar/' + (q.get('day') ?? '') + '/add');

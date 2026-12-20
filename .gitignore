@@ -28,3 +28,6 @@ google-client.json
 
 # Chromebook extension build
 dist-ext/
+
+# The update signing key: stays on this PC only (back it up somewhere safe, never upload it)
+update-signing*.pem

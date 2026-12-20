@@ -13,7 +13,7 @@
 // code, plugins or build settings); only then are phones asked to install the new APK. Otherwise they
 // update silently.
 import { execSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, createPrivateKey, sign as cryptoSign } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -176,7 +176,14 @@ if (existsSync(`${out}/Memory.exe`)) {
 }
 // The phone's updater only installs a bundle whose SHA-256 matches this.
 const checksum = createHash('sha256').update(readFileSync(join(root, out, zip))).digest('hex');
-writeFileSync(`${out}/update.json`, JSON.stringify({ version, url: `${here}/${zip}`, checksum, native: nativeRelease, apk: `${here}/Memory.apk`, chromebook: `https://github.com/${cfg.repo}/releases/latest/download/Memory-chromebook.zip`, ...pc }, null, 2));
+const manifest = { version, url: `${here}/${zip}`, checksum, native: nativeRelease, apk: `${here}/Memory.apk`, chromebook: `https://github.com/${cfg.repo}/releases/latest/download/Memory-chromebook.zip`, ...pc };
+// Signed with the key kept only on this PC (update-signing.pem, never uploaded). Memory 1.3.17 and later
+// install an update only when this signature checks out. The plain fields stay for older versions.
+const keyFile = join(root, 'update-signing.pem');
+if (!existsSync(keyFile)) throw new Error('update-signing.pem is missing from the project folder. Without it Memory can\'t sign updates (restore it from your backup).');
+const signed = JSON.stringify(manifest);
+const sig = cryptoSign(null, Buffer.from(signed), createPrivateKey(readFileSync(keyFile))).toString('base64');
+writeFileSync(`${out}/update.json`, JSON.stringify({ ...manifest, signed, sig }, null, 2));
 
 if (local) {
   console.log(`\nBuilt Memory ${version}: ${apk} and the update bundle (not published).`);

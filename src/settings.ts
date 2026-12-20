@@ -40,6 +40,13 @@ export interface Settings {
   wallScreen: string;
   /** The button colour, as #rrggbb ('' = ink, the default). Syncs to your other devices. */
   accent: string;
+  /** Private notes: the salt and check value for the password (synced; the password never is). */
+  vaultSalt: string;
+  vaultCheck: string;
+  /** Leave the Private notes row out of Notes (open it from Settings instead). */
+  privateHidden: boolean;
+  /** The sign-in question was answered (or put off for good). */
+  signInAsked: boolean;
 }
 
 const KEY = 'memory.settings';
@@ -68,6 +75,10 @@ const defaults: Settings = {
   keyAsked: false,
   wallScreen: '',
   accent: '',
+  vaultSalt: '',
+  vaultCheck: '',
+  privateHidden: false,
+  signInAsked: false,
 };
 
 let s: Settings = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };

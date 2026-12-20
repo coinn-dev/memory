@@ -42,7 +42,7 @@ ready.then(async () => {
 });
 
 // Web: #/pair/MEM1-… links pair this browser.
-if (location.hash.startsWith('#/pair/')) import('./pair').then(({ applyPair }) => (applyPair(location.hash.slice(7)), (location.hash = '/settings')));
+if (location.hash.startsWith('#/pair/')) import('./pair').then(({ openLink }) => openLink('memory://pair?c=' + location.hash.slice(7))); // asks first
 
 if (native) {
   // Android back button walks the hash history, exits at the root.

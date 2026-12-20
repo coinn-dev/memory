@@ -59,6 +59,9 @@ export interface Note {
   created: number;
   updated: number;
   deleted?: boolean; // tombstone, kept so deletions sync
+  /** A private note: stored and synced encrypted (`sealed`), shown only while private notes are unlocked. */
+  vault?: boolean;
+  sealed?: string;
 }
 
 /** The dot colour a note shows with. */
@@ -120,17 +123,63 @@ export const ready: Promise<void> = idb().then(
 
 export const subscribe = (f: Listener) => (subs.add(f), () => void subs.delete(f));
 
-/** Live (non-deleted) notes, pinned first, then most recently edited. */
+/*
+ * Private notes. `notes` only ever holds them encrypted, so storage, sync, backups and exports never see
+ * their contents. While they're unlocked (vault.ts), their readable copies live in `open`, in memory only.
+ * They're left out of all(): Home, the calendar, search, reminders, the widget, the wallpaper and the
+ * assistant never show them.
+ */
+const open = new Map<string, Note>();
+interface Sealer {
+  seal(n: Note): Promise<Note>;
+  unseal(n: Note): Promise<Note>;
+}
+let sealer: Sealer | null = null;
+
+/** Private notes unlocked: decrypt them all. Locked (null): forget the readable copies. */
+export async function setSealer(s: Sealer | null) {
+  sealer = s;
+  open.clear();
+  if (s) for (const n of notes.values()) if (n.vault && n.sealed && !n.deleted) open.set(n.id, await s.unseal(n).catch(() => n));
+  emit();
+}
+export const privateUnlocked = () => !!sealer;
+
+/** Unlocked private notes, newest first. */
+export function privateNotes(): Note[] {
+  return [...open.values()].filter((n) => !n.deleted).sort((a, b) => +!!b.pinned - +!!a.pinned || b.updated - a.updated);
+}
+export const privateCount = () => [...notes.values()].filter((n) => n.vault && !n.deleted).length;
+
+/** Live (non-deleted) notes, pinned first, then most recently edited. Private notes aren't included. */
 export function all(): Note[] {
   return (cache ??= [...notes.values()]
-    .filter((n) => !n.deleted)
+    .filter((n) => !n.deleted && !n.vault)
     .sort((a, b) => +!!b.pinned - +!!a.pinned || b.updated - a.updated));
 }
+/** Everything as stored (private notes encrypted): what sync and backups save. */
 export const raw = () => [...notes.values()];
-export const get = (id: string) => notes.get(id);
+export const get = (id: string) => open.get(id) ?? notes.get(id);
 
 export function put(n: Note) {
-  const next = { ...n, updated: Date.now() };
+  const next: Note = { ...n, updated: Date.now() };
+  if (next.vault && !next.deleted) {
+    // private: keep the readable copy in memory, store only the encrypted one
+    if (!sealer) return n; // locked: private notes can't be changed until they're unlocked again
+    open.set(n.id, next);
+    const s = sealer;
+    s.seal(next).then((sealed) => {
+      if (open.get(n.id) !== next) return; // a newer edit is on its way
+      notes.set(n.id, sealed);
+      write([sealed]);
+      emit();
+    });
+    emit();
+    return next;
+  }
+  if (next.deleted && next.vault) Object.assign(next, { title: '', body: '', items: [], sealed: undefined });
+  open.delete(n.id);
+  delete next.sealed;
   notes.set(n.id, next);
   write([next]);
   emit();
@@ -143,6 +192,12 @@ export function merge(list: Note[], fromSync = true) {
   if (!changed.length) return 0;
   for (const n of changed) notes.set(n.id, n);
   write(changed);
+  // private notes from another device: readable here too while unlocked
+  const s = sealer;
+  if (s)
+    for (const n of changed)
+      if (n.vault && n.sealed && !n.deleted) s.unseal(n).then((o) => (open.set(n.id, o), emit(fromSync)), () => {});
+      else open.delete(n.id);
   emit(fromSync);
   return changed.length;
 }
@@ -154,7 +209,7 @@ export function create(type: ListType = 'note', title = ''): Note {
 }
 
 export function remove(id: string) {
-  const n = notes.get(id);
+  const n = get(id);
   if (n) put({ ...n, deleted: true, title: '', body: '', items: [], due: undefined, event: undefined, spare: undefined });
 }
 
@@ -192,7 +247,7 @@ export function rollRepeat(i: Item): Partial<Item> {
 
 /** Check/uncheck an item. Repeating items roll forward instead of staying done. */
 export function toggleItem(noteId: string, itemId: string) {
-  const n = notes.get(noteId);
+  const n = get(noteId);
   if (!n) return;
   put({
     ...n,

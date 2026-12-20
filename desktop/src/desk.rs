@@ -1171,7 +1171,7 @@ pub fn agenda(cv: &mut Canvas, lay: &Layout, k: &Ink, f: &Fonts, data: &mut Data
     let mut y = a.y + 104.0 * s;
     let row = 31.0 * s;
     // 余白: spare notes at the foot of the column
-    let spare: Vec<(String, String)> = data.notes.iter().filter(|n| n.spare && !n.deleted).map(|n| (n.display_title().to_string(), n.color_key().to_string())).collect();
+    let spare: Vec<(String, String)> = data.notes.iter().filter(|n| n.spare && !n.hidden()).map(|n| (n.display_title().to_string(), n.color_key().to_string())).collect();
     let spare_rows = spare.len().min(5);
     let spare_h = if spare_rows > 0 { 44.0 * s + row * spare_rows as f32 } else { 0.0 };
     let bottom = a.y + a.h - 10.0 * s - spare_h;

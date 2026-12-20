@@ -60,7 +60,7 @@ async function check(): Promise<Update> {
     const url = settings().updateUrl;
     if (!url) return { state: 'none' };
     try {
-      const m = await (await fetch(url, { cache: 'no-store' })).json();
+      const m = await (await import('./updsig')).verifiedManifest(await (await fetch(url, { cache: 'no-store' })).json());
       return m.chromebook && newer(m.version, version) ? { state: 'zip', version: m.version, zip: m.chromebook } : { state: 'none' };
     } catch (e: any) {
       return { state: 'error', msg: e.message || String(e) };
@@ -78,7 +78,7 @@ async function check(): Promise<Update> {
     // GitHub serves it as a download (and redirects), so read text and parse it here.
     const r = await CapacitorHttp.get({ url, responseType: 'text', headers: { 'Cache-Control': 'no-cache' } });
     if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
-    const m = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    const m = await (await import('./updsig')).verifiedManifest(typeof r.data === 'string' ? JSON.parse(r.data) : r.data);
     const { App } = await import('@capacitor/app');
     const installed = (await App.getInfo()).version;
     // An APK only helps on Android; an iPhone gets new app versions from AltStore/TestFlight, and the web

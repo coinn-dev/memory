@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
-import { create, useNotes, type ListType } from '../store';
+import { create, privateCount, useNotes, type ListType } from '../store';
+import { useSettings } from '../settings';
+import { vaultSetUp } from '../vault';
 import { go } from '../router';
 import { Icon } from '../icons';
 import { TYPES } from './Editor';
@@ -55,6 +57,15 @@ export function Notes() {
         </div>
       )}
 
+      {!useSettings().privateHidden && vaultSetUp() && !q && (
+        <a class="nrow private-row" href="#/private">
+          <Icon n="lock" s={16} />
+          <div class="nrow-main">
+            <div class="t">Private notes</div>
+            <div class="p">{privateCount() ? `${privateCount()} · locked and encrypted` : 'Locked and encrypted'}</div>
+          </div>
+        </a>
+      )}
       {shown.map((n) => <NoteRow key={n.id} n={n} />)}
       {events.length > 0 && (
         <>

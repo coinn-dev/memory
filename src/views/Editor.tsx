@@ -1,4 +1,5 @@
 import { Links } from './Links';
+import { vaultUnlocked } from '../vault';
 import { toast, withUndo } from '../toast';
 import { parseWhen } from '../when';
 import { Sheet } from './Sheet';
@@ -120,6 +121,12 @@ export function Editor({ id }: { id: string }) {
         Note not found. <a href="#/notes">Back</a>
       </div>
     );
+  if (n.vault && !vaultUnlocked())
+    return (
+      <div class="empty">
+        This is a private note. <a href="#/private">Unlock private notes</a> to open it.
+      </div>
+    );
 
   const items = n.items;
   const cur = () => latest.current!.items;
@@ -188,6 +195,20 @@ export function Editor({ id }: { id: string }) {
         )}
         <button class="icon" onClick={() => setPicker('note')} aria-label="Remind">
           <Icon n="clock" />
+        </button>
+        <button
+          class={'icon' + (n.vault ? ' on' : '')}
+          aria-label={n.vault ? 'Private: make it a normal note' : 'Make private'}
+          title={n.vault ? 'Private note · tap to make it a normal note' : 'Make private'}
+          onClick={() => {
+            if (!vaultUnlocked()) return go('private'); // set up or unlock private notes first
+            flush();
+            const cur = get(id)!;
+            put({ ...cur, vault: !cur.vault || undefined });
+            toast(cur.vault ? 'Now a normal note' : 'Private: hidden and encrypted. Find it under Private notes');
+          }}
+        >
+          <Icon n={n.vault ? 'lock' : 'unlock'} />
         </button>
         <button class={'icon' + (n.pinned ? ' on' : '')} onClick={() => update({ pinned: !n.pinned })} aria-label="Pin">
           <Icon n="pin" />

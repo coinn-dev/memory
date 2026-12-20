@@ -115,7 +115,7 @@ chrome.notifications.onButtonClicked.addListener(async (nid, i) => {
     const { snoozed = [] } = (await store.get('snoozed')) as { snoozed?: Rem[] };
     await store.set({ snoozed: [...snoozed, again] });
     chrome.alarms.create('r:' + again.id, { when: again.at });
-  } else if (b === 'nav' && r.nav) {
+  } else if (b === 'nav' && r.nav && /^(https:\/\/|geo:)/i.test(r.nav)) {
     chrome.tabs.create({ url: r.nav });
   }
 });

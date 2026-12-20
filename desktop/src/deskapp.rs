@@ -242,7 +242,7 @@ impl Desk {
         let bg = self.paper.get(&pk).unwrap();
         let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         let sh = &mut *sh;
-        let refs: Vec<&Note> = sh.notes.iter().filter(|n| !n.deleted).collect();
+        let refs: Vec<&Note> = sh.notes.iter().filter(|n| !n.hidden()).collect();
         let mut data = Data { notes: &refs, cal: &mut sh.cal };
         desk_on(bg, &self.lay, dark, &self.fonts, &mut data, st, now_ms())
     }
@@ -269,7 +269,7 @@ impl Desk {
         let sprite = {
             let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             let sh = &mut *sh;
-            let refs: Vec<&Note> = sh.notes.iter().filter(|n| !n.deleted).collect();
+            let refs: Vec<&Note> = sh.notes.iter().filter(|n| !n.hidden()).collect();
             let mut data = Data { notes: &refs, cal: &mut sh.cal };
             page_sprite(&self.lay, self.dark, &self.fonts, &mut data, sheet_day, now_ms())
         };

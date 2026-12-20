@@ -14,8 +14,11 @@ pub enum ThemeChoice {
 #[serde(default)]
 pub struct Settings {
     pub theme: ThemeChoice,
+    /// Locked to this Windows account in settings.json (see `locked`), like the Google sign-in.
+    #[serde(with = "locked")]
     pub gemini_key: String,
     pub model: String,
+    #[serde(with = "locked")]
     pub gh_token: String,
     pub gist_id: String,
     pub last_sync: i64,
@@ -39,6 +42,11 @@ pub struct Settings {
     pub cal_style: String,
     /// The button colour as #rrggbb ('' = ink), synced with the phone.
     pub accent: String,
+    /// Private notes' salt and check value, passed along in sync so every device can unlock them.
+    pub vault_salt: String,
+    pub vault_check: String,
+    /// The "Sign in with Google?" question was answered (or put off for good).
+    pub signin_asked: bool,
 }
 
 impl Default for Settings {
@@ -61,6 +69,9 @@ impl Default for Settings {
             contrast: false,
             cal_style: "east".into(),
             accent: String::new(),
+            vault_salt: String::new(),
+            vault_check: String::new(),
+            signin_asked: false,
         }
     }
 }
@@ -97,6 +108,8 @@ impl Settings {
             week_start: self.week_start,
             cal_style: self.cal_style.clone(),
             accent: self.accent.clone(),
+            vault_salt: self.vault_salt.clone(),
+            vault_check: self.vault_check.clone(),
             backup_day: self.backup_day.clone(),
         }
     }
@@ -116,5 +129,49 @@ impl Settings {
         if let Ok(b) = serde_json::to_vec_pretty(self) {
             let _ = write_atomic(&data_dir().join("settings.json"), &b);
         }
+    }
+}
+
+/// Secrets in settings.json are stored locked to this Windows user account (DPAPI), so copying the file
+/// to another account or PC (or reading it from a backup) doesn't reveal them. Files from older versions
+/// held them in plain text; those are read as they are and locked on the next save.
+pub mod locked {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &str, s: S) -> Result<S::Ok, S::Error> {
+        if v.is_empty() {
+            s.serialize_str("")
+        } else {
+            s.serialize_str(&crate::google::protect(v))
+        }
+    }
+
+    /// Set when a saved key couldn't be unlocked (e.g. the Windows password was reset by someone else).
+    pub static LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+        let v = String::deserialize(d)?;
+        Ok(if v.starts_with("dpapi:") || v.starts_with("plain:") {
+            crate::google::unprotect(&v).unwrap_or_else(|| {
+                LOST.store(true, std::sync::atomic::Ordering::Relaxed);
+                String::new()
+            })
+        } else {
+            v
+        })
+    }
+}
+
+#[cfg(test)]
+mod locked_tests {
+    #[test]
+    fn keys_round_trip_and_old_files_still_load() {
+        let s = super::Settings { gemini_key: "AIzaSECRET".into(), gh_token: "ghp_SECRET".into(), ..Default::default() };
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(!json.contains("AIzaSECRET") && !json.contains("ghp_SECRET"), "not stored in plain text");
+        let back: super::Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!((back.gemini_key.as_str(), back.gh_token.as_str()), ("AIzaSECRET", "ghp_SECRET"));
+        let old: super::Settings = serde_json::from_str(r#"{"gemini_key":"AIzaOLD","gh_token":""}"#).unwrap();
+        assert_eq!(old.gemini_key, "AIzaOLD");
     }
 }

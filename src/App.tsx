@@ -11,8 +11,10 @@ import { Calendar } from './views/Calendar';
 import { Ramble } from './views/Ramble';
 import { UpdateBar } from './views/UpdateBar';
 import { Toast } from './views/Toast';
-import { KeyAsk, Tour } from './views/Tour';
+import { KeyAsk, SignInAsk, Tour } from './views/Tour';
+import { googleAuth } from './native';
 import { Desk } from './views/Desk';
+import { Private } from './views/Private';
 import { Lock } from './views/Lock';
 import { isLocked, onLock } from './lock';
 import { useSettings } from './settings';
@@ -44,6 +46,8 @@ function shortcuts(e: KeyboardEvent) {
     const tab = NAV[Number(e.key) - 1];
     if (tab) return e.preventDefault(), go(tab[0]);
   }
+  // Alt+R from anywhere: Ramble
+  if (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === 'r' && location.hash !== '#/ramble') return e.preventDefault(), go('ramble');
   if (e.key === 'Escape' && !typing && location.hash.startsWith('#/note/') && !document.querySelector('.sheet')) go('notes');
 }
 
@@ -57,7 +61,7 @@ export function App() {
   useEffect(() => onLock(() => relock((x) => x + 1)), []);
   if (isLocked()) return <Lock />;
   if (r0 === 'desk') return <Desk />;
-  const section = r0 === 'note' ? 'notes' : r0 === 'ramble' ? 'calendar' : r0;
+  const section = r0 === 'note' || r0 === 'private' ? 'notes' : r0 === 'ramble' ? 'calendar' : r0;
 
   return (
     <div class="app">
@@ -69,6 +73,12 @@ export function App() {
           </a>
         ))}
       </nav>
+      {loaded && r0 !== 'ramble' && (
+        // Ramble from anywhere: one tap and it's already listening
+        <button class={'ramble-fab' + (r0 === 'ai' ? ' raised' : '')} onClick={() => (navigator.vibrate?.(10), go('ramble'))} aria-label="Ramble: say what's on your mind (Alt+R)" title="Ramble · Alt+R">
+          <Icon n="mic" s={r0 === "ai" ? 20 : 26} />
+        </button>
+      )}
       <main class={'main' + (r0 === 'ramble' ? '' : ' view-in')} key={r0 === 'note' ? 'note/' + r1 : r0}>
         {!loaded ? null : r0 === 'note' && r1 ? (
           <Editor key={r1} id={r1} />
@@ -76,6 +86,8 @@ export function App() {
           <Calendar key={r1 ?? ''} day={r1} add={r2 === 'add'} />
         ) : r0 === 'ramble' ? (
           <Ramble />
+        ) : r0 === 'private' ? (
+          <Private />
         ) : r0 === 'notes' ? (
           <Notes />
         ) : r0 === 'ai' ? (
@@ -88,7 +100,7 @@ export function App() {
       </main>
       <UpdateBar />
       <Toast />
-      {loaded && !s.geminiKey && !s.keyAsked ? <KeyAsk /> : loaded && !s.toured && <Tour />}
+      {!loaded ? null : googleAuth && !s.google && !s.ghToken && !s.signInAsked ? <SignInAsk /> : !s.geminiKey && !s.keyAsked ? <KeyAsk /> : !s.toured && <Tour />}
     </div>
   );
 }

@@ -127,6 +127,25 @@ pub fn on_ready() {
     save(&h);
 }
 
+/// The release key's public half. Each update file is signed on the PC that makes releases (the private
+/// key never leaves it and isn't on GitHub); an update is only installed when its signature matches, so a
+/// fake update can't get in even through the GitHub account.
+const UPDATE_KEY: [u8; 32] = [255, 53, 88, 150, 236, 82, 167, 23, 148, 2, 44, 254, 109, 156, 82, 19, 218, 5, 3, 23, 201, 13, 195, 212, 98, 245, 125, 65, 234, 173, 244, 214];
+
+/// The update file's real contents, if the release key signed them.
+pub fn verified(j: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    let (Some(signed), Some(sig)) = (j["signed"].as_str(), j["sig"].as_str()) else {
+        return Err("This update isn't signed, so it was skipped.".into());
+    };
+    let sig = base64::engine::general_purpose::STANDARD.decode(sig).map_err(|_| "This update's signature is damaged.".to_string())?;
+    let sig = Signature::from_slice(&sig).map_err(|_| "This update's signature is damaged.".to_string())?;
+    let key = VerifyingKey::from_bytes(&UPDATE_KEY).map_err(|e| e.to_string())?;
+    key.verify(signed.as_bytes(), &sig).map_err(|_| "This update's signature is wrong, so it was not installed.".to_string())?;
+    serde_json::from_str(signed).map_err(|_| "Bad update file".to_string())
+}
+
 /// Looks for a newer exe and, if there is one, installs it for the next start. Ok(Some(version)) means
 /// "restart to use it".
 pub fn check() -> Result<Option<String>, String> {
@@ -137,6 +156,7 @@ pub fn check() -> Result<Option<String>, String> {
         return Ok(None);
     }
     let j: serde_json::Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap_or_default()).map_err(|_| "Bad update file".to_string())?;
+    let j = verified(&j)?;
     let (Some(v), Some(link)) = (j["exe"].as_str(), j["exeUrl"].as_str()) else { return Ok(None) };
     let release = j["version"].as_str().unwrap_or(v).to_string();
     if !newer(v, VERSION) || load().bad.iter().any(|b| b == v) {
@@ -153,11 +173,11 @@ pub fn check() -> Result<Option<String>, String> {
         return Err(format!("Download failed ({})", res.status()));
     }
     let bytes = res.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
-    if let Some(want) = j["exeSha256"].as_str() {
-        let got = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>();
-        if !got.eq_ignore_ascii_case(want) {
-            return Err("The download was damaged; trying again later.".into());
-        }
+    // the signed file names the exact exe: anything else is refused
+    let want = j["exeSha256"].as_str().ok_or("This update doesn't say which file to trust, so it was skipped.")?;
+    let got = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    if !got.eq_ignore_ascii_case(want) {
+        return Err("The download didn't match the signed update; trying again later.".into());
     }
     if bytes.len() < 1_000_000 || &bytes[..2] != b"MZ" {
         return Err("The download wasn't a Windows program.".into());
@@ -249,5 +269,20 @@ mod tests {
     fn versions_and_names() {
         assert!(newer("1.3.0", "1.2.9") && newer("1.10.0", "1.9.9") && !newer("1.2.0", "1.2.0") && newer("2", "1.9.9"));
         assert_eq!(sibling(Path::new("C:/x/Memory.exe"), "old"), Path::new("C:/x/Memory.old.exe"));
+    }
+}
+
+#[cfg(test)]
+mod sig_tests {
+    /// A file signed with the release key (made by scripts/release.mjs's signing step) checks out,
+    /// and a changed or unsigned one doesn't.
+    #[test]
+    fn signatures() {
+        let good: serde_json::Value = serde_json::from_str(include_str!("../tests/signed-update.json")).unwrap();
+        assert_eq!(super::verified(&good).unwrap()["version"], "9.9.9");
+        let mut bad = good.clone();
+        bad["signed"] = serde_json::Value::String(good["signed"].as_str().unwrap().replace("9.9.9", "9.9.8"));
+        assert!(super::verified(&bad).is_err());
+        assert!(super::verified(&serde_json::json!({ "version": "1" })).is_err());
     }
 }

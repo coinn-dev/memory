@@ -311,7 +311,7 @@ impl CalStore {
     pub fn entries(&mut self, notes: &[&Note], from: i64, to: i64) -> Vec<Entry> {
         let mut out = note_entries(notes, from, to);
         let details: HashMap<String, &Note> =
-            notes.iter().filter(|n| !n.deleted).filter_map(|n| n.event.as_ref().map(|ev| (event_key(&ev.src, &ev.uid, &ev.title, ev.start), *n))).collect();
+            notes.iter().filter(|n| !n.hidden()).filter_map(|n| n.event.as_ref().map(|ev| (event_key(&ev.src, &ev.uid, &ev.title, ev.start), *n))).collect();
         for (e, name) in self.events(from, to) {
             let detail = details.get(&event_key(&e.src, &e.uid, &e.title, e.start)).map(|n| (n.id.clone(), gist(n)));
             let hl = Some(self.hl_of(&e.src).to_string());
@@ -379,7 +379,7 @@ pub fn note_entries(notes: &[&Note], from: i64, to: i64) -> Vec<Entry> {
             }
         }
     };
-    for n in notes.iter().filter(|n| !n.deleted) {
+    for n in notes.iter().filter(|n| !n.hidden()) {
         if let Some(d) = n.due {
             let color = n.color_key().to_string();
             add(d, n.repeat, Entry { title: n.display_title().into(), note: Some(n.id.clone()), important: color == "red", color, slot: n.slot.clone(), ..Default::default() });

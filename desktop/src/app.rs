@@ -848,6 +848,11 @@ impl MemoryApp {
         let r = ui.min_rect();
         ui.painter().hline(r.x_range(), ui.cursor().top(), Stroke::new(1.0, line_color(ui)));
         ui.add_space(10.0);
+        let private = self.store.private_count();
+        if private > 0 && self.search.is_empty() {
+            ui.label(RichText::new(format!("{private} private note{} · encrypted. Open them in Memory on your phone or Chromebook", if private == 1 { "" } else { "s" })).small().color(weak(ui)));
+            ui.add_space(6.0);
+        }
         ui.horizontal_wrapped(|ui| {
             if self.adding {
                 ui.label(RichText::new("New:").color(weak(ui)));
@@ -1394,6 +1399,10 @@ impl MemoryApp {
             });
 
             section(ui, "Sync");
+            if crate::settings::locked::LOST.load(std::sync::atomic::Ordering::Relaxed) {
+                ui.label(RichText::new("Windows couldn't unlock the keys Memory saved on this PC (this happens when the Windows password is reset by someone else). Sign in to sync again to get your Gemini key back, or paste it under AI · Gemini.").color(late_color(ui)).size(13.5));
+                ui.add_space(4.0);
+            }
             if self.settings.google() {
                 ui.horizontal(|ui| {
                     ui.label("Signed in with Google");
@@ -1416,20 +1425,7 @@ impl MemoryApp {
                 let signing = self.google_rx.is_some();
                 let label = RichText::new(if signing { "Finish signing in in your browser…" } else { "Sign in with Google" }).color(ui.visuals().panel_fill);
                 if ui.add_enabled(!signing, Button::new(label).fill(self.settings.accent_color().unwrap_or(ui.visuals().strong_text_color())).corner_radius(999.0).min_size(vec2(0.0, 34.0))).clicked() {
-                    let (tx, rx) = channel();
-                    self.google_rx = Some(rx);
-                    self.google_msg.clear();
-                    let ctx = self.ctx.clone();
-                    std::thread::spawn(move || {
-                        let r = crate::google::sign_in(|url| {
-                            #[cfg(windows)]
-                            let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
-                            #[cfg(not(windows))]
-                            let _ = std::process::Command::new("xdg-open").arg(url).spawn();
-                        });
-                        let _ = tx.send(r);
-                        ctx.request_repaint();
-                    });
+                    self.start_google_signin();
                 }
                 if signing && ui.small_button("Cancel").clicked() {
                     self.google_rx = None; // the browser tab just stops mattering; the wait times out
@@ -1796,6 +1792,7 @@ impl eframe::App for MemoryApp {
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
+        self.signin_ask(ui.ctx());
     }
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -1807,6 +1804,63 @@ impl eframe::App for MemoryApp {
         self.store.dirty = true;
         self.store.save();
         self.settings.save();
+    }
+}
+
+impl MemoryApp {
+    /// Opens Google's sign-in in the browser; the answer arrives on `google_rx`.
+    fn start_google_signin(&mut self) {
+        let (tx, rx) = channel();
+        self.google_rx = Some(rx);
+        self.google_msg.clear();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let r = crate::google::sign_in(|url| {
+                #[cfg(windows)]
+                let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+                #[cfg(not(windows))]
+                let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+            });
+            let _ = tx.send(r);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Asked once (first start, or a PC that isn't signed in): sign in so notes are backed up and on every
+    /// device. "Not now" is respected for good; it stays in Settings → Sync.
+    fn signin_ask(&mut self, ctx: &egui::Context) {
+        if self.settings.signin_asked || self.settings.sync_on() {
+            return;
+        }
+        let mut answer = None;
+        egui::Modal::new(Id::unique("signin-ask")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(RichText::new("Sign in with Google?").size(18.0).strong());
+            ui.add_space(6.0);
+            ui.label("Your notes get backed up every day and appear on your phone, PC and Chromebook. They're kept in a private Memory folder in your own Google Drive that only Memory can open.");
+            ui.add_space(4.0);
+            ui.label(RichText::new("You can also use Memory without signing in. Your notes then stay only on this PC.").small().color(weak(ui)));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Not now").clicked() {
+                    answer = Some(false);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let label = RichText::new("Sign in with Google").color(ui.visuals().panel_fill);
+                    if ui.add(Button::new(label).fill(self.settings.accent_color().unwrap_or(ui.visuals().strong_text_color())).corner_radius(999.0).min_size(vec2(0.0, 32.0))).clicked() {
+                        answer = Some(true);
+                    }
+                });
+            });
+        });
+        if let Some(yes) = answer {
+            self.settings.signin_asked = true;
+            self.settings.save();
+            if yes {
+                self.navigate(View::Settings);
+                self.start_google_signin();
+            }
+        }
     }
 }
 
@@ -1966,7 +2020,11 @@ impl MemoryApp {
                         }
                         to_fetch.extend(changed.iter().filter_map(|id| self.cal.get(id).cloned()));
                     }
-                    SyncEvent::Ai { key, model, theme, week_start, cal_style, accent, at } => {
+                    SyncEvent::Ai { key, model, theme, week_start, cal_style, accent, vault, at } => {
+                        if let Some((salt, check)) = vault {
+                            self.settings.vault_salt = salt;
+                            self.settings.vault_check = check;
+                        }
                         if let Some(a) = accent {
                             self.settings.accent = a;
                             self.apply_theme();

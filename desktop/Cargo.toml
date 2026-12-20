@@ -1,6 +1,6 @@
 [package]
 name = "memory"
-version = "1.3.7"
+version = "1.3.9"
 edition = "2021"
 description = "Memory: native, offline-first notes for Windows"
 
@@ -29,6 +29,7 @@ chinese-lunisolar-calendar = "0.2"
 # The live desktop card needs its window handle
 raw-window-handle = "0.6"
 sha2 = { version = "0.10", default-features = false }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 # Wallpaper + start-with-Windows: SystemParametersInfo, registry, named mutex/event, display size

@@ -6,6 +6,8 @@ const P = {
   plus: 'M12 5v14M5 12h14',
   back: 'M15 5l-7 7 7 7',
   clock: 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z',
+  lock: 'M7 11V8a5 5 0 0110 0v3M6 11h12v9H6z',
+  unlock: 'M7 11V8a5 5 0 019.6-2M6 11h12v9H6z',
   pin: 'M9 4h6l-1 5 4 4H6l4-4zM12 13v7',
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   send: 'M5 12h14M13 6l6 6-6 6',
