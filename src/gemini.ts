@@ -51,13 +51,16 @@ export function notesToText(notes: Note[]): string {
         c !== 'ink' && c !== 'red' && `colour ${c}`,
         n.spare && 'spare',
         n.event && `notes for event "${n.event.title}" ${toLocalInput(n.event.start)}`,
+        n.lead && `leave ${n.lead} min before`,
+        n.links?.length && 'links: ' + n.links.map((l) => l.label).join(', '),
       ]
         .filter(Boolean)
         .join(', ');
       const head = `## ${n.title || 'Untitled'} [${meta}] (id:${n.id})`;
       const lines = n.items.map((it, i) => {
         const mark = n.type === 'check' ? (it.done ? '[x] ' : '[ ] ') : n.type === 'number' ? `${i + 1}. ` : '- ';
-        return `${mark}${it.text}${it.due ? ` (${due(it.due, it.repeat, it.slot)})` : ''} (id:${it.id})`;
+        const extra = [it.lead && `leave ${it.lead} min before`, it.links?.length && 'links: ' + it.links.map((l) => l.label).join(', ')].filter(Boolean).join('; ');
+        return `${mark}${it.text}${it.due ? ` (${due(it.due, it.repeat, it.slot)})` : ''}${extra ? ` [${extra}]` : ''} (id:${it.id})`;
       });
       return [head, n.body, ...lines].filter(Boolean).join('\n');
     })
@@ -74,6 +77,14 @@ const COLOR = S('Dot colour on the calendar, wallpaper and widget. red = importa
 const SPARE = { type: 'BOOLEAN', description: 'On the Spare list: undated "someday" ideas and to-dos, shown on the wallpaper and widget' };
 const EVENT = S('Attach this note to a calendar event as its details: the event: key from <calendar>. Empty string detaches.');
 const TYPE = S('note = plain text body; check = checklist; bullet / number = lists.', { enum: ['note', 'check', 'bullet', 'number'] });
+const LINKS = {
+  type: 'ARRAY',
+  description:
+    'What this task needs, as tappable links (replaces existing ones; [] clears). Directions: https://www.google.com/maps/dir/?api=1&destination=<url-encoded place>&travelmode=driving|transit|walking. ' +
+    'Also a booking or ticket page, a phone number as tel:+61…, a website, a search. Short labels like "Directions", "Call", "Tickets".',
+  items: { type: 'OBJECT', properties: { label: S('Short label'), url: S('https:, tel: or mailto: link') }, required: ['label', 'url'] },
+};
+const LEAD = { type: 'INTEGER', description: 'Remind this many minutes before the due time: travel time plus a margin when going somewhere, or time to get ready. 0 clears.' };
 const item = (patch: boolean) => ({
   type: 'OBJECT',
   properties: {
@@ -86,6 +97,8 @@ const item = (patch: boolean) => ({
     due: DUE,
     repeat: REPEAT,
     slot: SLOT,
+    links: LINKS,
+    leave_minutes: LEAD,
   },
 });
 
@@ -110,6 +123,8 @@ export const TOOLS = [
             color: COLOR,
             spare: SPARE,
             event: EVENT,
+            links: LINKS,
+            leave_minutes: LEAD,
           },
           required: ['title'],
         },
@@ -135,6 +150,8 @@ export const TOOLS = [
             color: COLOR,
             spare: SPARE,
             event: EVENT,
+            links: LINKS,
+            leave_minutes: LEAD,
           },
           required: ['id'],
         },
@@ -183,6 +200,26 @@ export const TOOLS = [
         parameters: { type: 'OBJECT', properties: { from: S('YYYY-MM-DD'), to: S('YYYY-MM-DD (inclusive)') }, required: ['from', 'to'] },
       },
       {
+        name: 'google_calendar',
+        description:
+          "Add, change or delete an event in the user's Google Calendar (only events marked [gcal:id] can be changed or deleted). " +
+          'Use this when they ask to put something in their Google Calendar or to move or cancel an event there.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            action: { type: 'STRING', enum: ['add', 'update', 'delete'] },
+            id: S('The gcal id, for update and delete'),
+            title: S('Event title'),
+            start: S('Local start, YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day'),
+            end: S('Local end, same format (default: 1 hour, or the same day)'),
+            all_day: { type: 'BOOLEAN' },
+            where: S('Place or address'),
+            details: S('Description'),
+          },
+          required: ['action'],
+        },
+      },
+      {
         name: 'web_search',
         description: 'Search the web (Google) for current or factual information: opening hours, events, prices, news, how-tos, places.',
         parameters: { type: 'OBJECT', properties: { query: S('What to look up') }, required: ['query'] },
@@ -219,6 +256,11 @@ export function persona(notes: Note[], about: string, events: string): string {
     `- Times: exact times as due; vague ones ("in the morning", "sometime tomorrow arvo", "tonight") as a slot: morning, afternoon or evening. Never schedule in the past.\n` +
     `- Colours: red = important/urgent. Use one colour per area of life consistently (look at how existing notes are coloured first).\n` +
     `- Spare: undated someday ideas and to-dos ("one day I should…") go on the Spare list (spare: true, no due).\n` +
+    `- What a task needs: when a task means going somewhere, add a Directions link (from home, if About me says where that is) and set leave_minutes to a realistic travel time plus 10 minutes; ` +
+    `use web_search for travel time when unsure. When a task needs a booking page, ticket, phone number, form or website, add it as a link; ` +
+    `things to bring or buy become checklist items. Do this unasked when it clearly helps, and say what you added in a few words.\n` +
+    `- Google Calendar: tasks and reminders go in Memory as notes. Use google_calendar only when they ask for their Google Calendar, or to move or cancel an event from it ([gcal:id]). ` +
+    `Ask before deleting an event you weren't clearly told to delete.\n` +
     `- Event details: to note something about a calendar event (what to bring, address, prep), create a note with event set to that event's key.\n` +
     `- Style: short, plain, friendly. No ids, no markdown tables. Lists only when they help. Refer to notes by title.\n\n` +
     `Now: ${toLocalInput(+now)} ${now.toString()} (time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}).\n\n` +

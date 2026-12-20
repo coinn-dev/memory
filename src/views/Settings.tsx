@@ -316,11 +316,34 @@ export function SettingsView() {
       </Group>
 
       <Group title="Privacy">
-        <Row label="Reminders" sub={msg.rem || 'Notifications when something is due'}>
+        <Row label="Reminders" sub={msg.rem || 'With Done, In 1 hour and Directions right on them'}>
           <button class="tbtn" onClick={async () => note('rem', (await requestNotify()) ? 'Notifications are on' : 'Notifications are blocked in your phone settings')}>
             Turn on
           </button>
         </Row>
+        <Row label="Heads-up" sub="Before anything with a time. Trips use their own travel time">
+          <div class="seg" role="radiogroup" aria-label="Heads-up">
+            {([0, 10, 30] as const).map((m) => (
+              <button key={m} role="radio" aria-checked={(s.notifyAhead ?? 10) === m} class={(s.notifyAhead ?? 10) === m ? 'on' : ''} onClick={() => setSettings({ notifyAhead: m })}>
+                {m ? `${m} min` : 'Off'}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <label class="srow tap">
+          <div class="srow-l">
+            <div class="srow-t">Morning summary</div>
+            <div class="srow-s">What's on today, at 8:00</div>
+          </div>
+          <input class="switch" type="checkbox" role="switch" checked={s.morningBrief !== false} onChange={(e) => setSettings({ morningBrief: (e.target as HTMLInputElement).checked })} />
+        </label>
+        <label class="srow tap">
+          <div class="srow-l">
+            <div class="srow-t">Calendar events</div>
+            <div class="srow-s">A heads-up before events from your calendars</div>
+          </div>
+          <input class="switch" type="checkbox" role="switch" checked={s.notifyEvents !== false} onChange={(e) => setSettings({ notifyEvents: (e.target as HTMLInputElement).checked })} />
+        </label>
         <Row label="App lock" sub={msg.lock || (s.lockHash ? 'PIN on · asks after 2 minutes away' : 'A PIN when Memory opens')}>
           {s.lockHash ? (
             <button class="tbtn" onClick={() => confirm('Turn off the PIN?') && setPin('')}>

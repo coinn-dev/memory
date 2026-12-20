@@ -1,3 +1,4 @@
+import { Links } from './Links';
 import { toast, withUndo } from '../toast';
 import { parseWhen } from '../when';
 import { Sheet } from './Sheet';
@@ -207,6 +208,11 @@ export function Editor({ id }: { id: string }) {
           <Icon n="trash" />
         </button>
       </header>
+      {(n.links?.length || n.lead) && (
+        <div class="note-links">
+          <Links links={n.links} lead={n.lead} due={n.due} />
+        </div>
+      )}
       {n.due && (
         <a class="gcal" href={gcalLink(n)} target="_blank" rel="noopener">
           Add to Google Calendar
@@ -293,6 +299,11 @@ export function Editor({ id }: { id: string }) {
                 <button class="icon faint" onClick={() => setPicker(it.id)} aria-label="Remind">
                   <Icon n="clock" s={16} />
                 </button>
+              )}
+              {(it.links?.length || it.lead) && (
+                <div class="item-links">
+                  <Links links={it.links} lead={it.lead} due={it.due} />
+                </div>
               )}
             </div>
           ))}

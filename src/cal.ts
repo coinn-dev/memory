@@ -12,7 +12,7 @@ import { step } from './time';
  * fetched events are cached on the device so the calendar opens instantly and offline.
  */
 
-export type SourceKind = 'ics' | 'notion' | 'file';
+export type SourceKind = 'ics' | 'notion' | 'file' | 'google';
 
 /** Soft highlight colours, one per calendar. */
 export type Hl = 'sky' | 'sage' | 'rose' | 'sand' | 'lilac' | 'mint' | 'peach';
@@ -367,6 +367,7 @@ function fetchOne(s: CalSource): Promise<void> {
     try {
       let events: CalEvent[];
       if (s.kind === 'notion') events = await notion(s, from, to);
+      else if (s.kind === 'google') events = await (await import('./gcal')).fetchGoogle(s, from, to);
       else {
         let text = s.ics ?? '';
         if (s.kind === 'ics') {
@@ -482,6 +483,10 @@ export function entries(from: number, to: number): Entry[] {
   return v;
 }
 
+/** An event from the person's Google Calendar (the assistant can change those). */
+export const isGoogle = (id: string) => sources.find((s) => s.id === id)?.kind === 'google';
+export const googleSource = () => liveSources().find((s) => s.kind === 'google');
+
 export const sourceName = (id: string) => (id === 'memory' ? 'Memory' : (sources.find((s) => s.id === id)?.name ?? ''));
 
 /** Upcoming source events as text for the AI (titles + local times). */
@@ -497,7 +502,7 @@ export function eventsText(days = 30): string {
         ? d.toLocaleDateString('en-CA') + ' all day'
         : d.toLocaleDateString('en-CA') + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
       const end = e.allDay ? '' : '–' + new Date(e.end).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-      return `- ${when}${end} ${e.title}${e.where ? ` @ ${e.where}` : ''} (${sourceName(e.src)}) [event:${eventKey(e.src, e.uid, e.title, e.start)}]`;
+      return `- ${when}${end} ${e.title}${e.where ? ` @ ${e.where}` : ''} (${sourceName(e.src)}) [event:${eventKey(e.src, e.uid, e.title, e.start)}]${isGoogle(e.src) && e.uid ? ` [gcal:${e.uid}]` : ''}`;
     })
     .join('\n');
 }

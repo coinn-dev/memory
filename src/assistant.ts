@@ -1,6 +1,6 @@
 import { ABOUT_ID, notesToText, webSearch, type Exec } from './gemini';
 import { run, type Undo } from './actions';
-import { entries, eventsText, sourceName } from './cal';
+import { entries, eventsText, googleSource, isGoogle, refresh, sourceName } from './cal';
 import { all, get } from './store';
 
 /** "About me" as plain lines for the prompt. */
@@ -62,6 +62,22 @@ export function assistantExec(key: string, model: string, signal: AbortSignal, u
     if (name === 'free_time') return freeTime(args);
     if (name === 'search_notes') return searchNotes(String(args.query ?? ''));
     if (name === 'calendar') return calendarRange(args);
+    if (name === 'google_calendar') {
+      const src = googleSource();
+      if (!src) return { error: "Google Calendar isn't connected. Tell them to tap Calendar settings → Add a calendar → Google." };
+      const { changeGoogle } = await import('./gcal');
+      try {
+        const r = await changeGoogle(args);
+        if ('ok' in r) {
+          done.push(`${args.action === 'add' ? 'Added to' : args.action === 'delete' ? 'Removed from' : 'Changed in'} Google Calendar${r.title || args.title ? ': ' + (r.title || args.title) : ''}`);
+          refresh(src.id);
+          after?.();
+        }
+        return r;
+      } catch (e: any) {
+        return { error: e?.message ?? String(e) };
+      }
+    }
     const r = run(name, args, undo, done);
     after?.();
     return r;
@@ -96,6 +112,6 @@ export function calendarRange(a: any): object {
   const list = entries(from, to + 864e5).slice(0, 200);
   const t = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return {
-    events: list.map((e) => `${new Date(e.start).toLocaleDateString('en-CA')} ${e.allDay ? 'all day' : t(e.start) + (e.end > e.start ? '–' + t(e.end) : '')} ${e.title} (${sourceName(e.src)})`),
+    events: list.map((e) => `${new Date(e.start).toLocaleDateString('en-CA')} ${e.allDay ? 'all day' : t(e.start) + (e.end > e.start ? '–' + t(e.end) : '')} ${e.title} (${sourceName(e.src)})${isGoogle(e.src) && e.uid ? ` [gcal:${e.uid}]` : ''}`),
   };
 }

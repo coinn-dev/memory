@@ -139,6 +139,8 @@ pub struct MemoryApp {
     ready_marked: bool,
     update_rx: Option<Receiver<Result<Option<String>, String>>>,
     update_ready: Option<String>,
+    /// What the last update check found (Settings → Updates).
+    update_msg: String,
     update_next: Instant,
     crash_note: Option<String>,
     /// Google sign-in running in the browser: (refresh token, email) or an error.
@@ -384,6 +386,7 @@ impl MemoryApp {
             ready_marked: false,
             update_rx: None,
             update_ready: None,
+            update_msg: String::new(),
             update_next: Instant::now() + Duration::from_secs(15),
             crash_note: crate::update::take_crash(),
             google_rx: None,
@@ -1564,12 +1567,32 @@ impl MemoryApp {
                 ui.label(RichText::new(&self.data_msg).size(13.5));
             }
             ui.add_space(4.0);
-            let upd = match (&self.update_ready, crate::update::update_url()) {
-                (Some(v), _) => format!(" Memory {v} is installed: restart to use it."),
-                (None, Some(_)) => " Updates install by themselves.".to_string(),
-                (None, None) => String::new(),
-            };
-            ui.label(RichText::new(format!("Everything is stored on this PC and works offline. Memory {}.{upd}", crate::update::shown_version())).color(weak(ui)).size(13.0));
+            ui.label(RichText::new("Everything is stored on this PC and works offline.").color(weak(ui)).size(13.0));
+            ui.add_space(16.0);
+            // Updates: one line, one button
+            ui.label(RichText::new("Updates").strong());
+            ui.horizontal(|ui| {
+                let status = match &self.update_ready {
+                    Some(v) => format!("Memory {v} is ready"),
+                    None if self.update_rx.is_some() => "Checking…".into(),
+                    None if !self.update_msg.is_empty() => self.update_msg.clone(),
+                    None => format!("Memory {} · updates install by themselves", crate::update::shown_version()),
+                };
+                ui.label(RichText::new(status).color(weak(ui)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if let Some(v) = self.update_ready.clone() {
+                        if ui.add(Button::new(RichText::new(format!("Restart for {v}")).strong())).clicked() {
+                            self.store.save();
+                            self.settings.save();
+                            crate::update::restart();
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    } else if crate::update::update_url().is_some() && ui.add_enabled(self.update_rx.is_none(), Button::new("Check now")).clicked() {
+                        self.update_msg.clear();
+                        self.update_next = Instant::now();
+                    }
+                });
+            });
             ui.add_space(24.0);
         });
         if (self.settings.gemini_key.clone(), self.settings.model.clone()) != ai_before {
@@ -2008,8 +2031,11 @@ impl MemoryApp {
             match r {
                 Ok(Some(v)) => self.update_ready = Some(v),
                 // offline or a failed download: try again in half an hour, not six
-                Err(_) => self.update_next = Instant::now() + Duration::from_secs(30 * 60),
-                Ok(None) => {}
+                Err(e) => {
+                    self.update_msg = format!("Couldn't check: {e}");
+                    self.update_next = Instant::now() + Duration::from_secs(30 * 60);
+                }
+                Ok(None) => self.update_msg = format!("Memory {} is the newest", crate::update::shown_version()),
             }
         }
         self.fire_reminders();

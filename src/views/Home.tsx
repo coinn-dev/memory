@@ -1,3 +1,4 @@
+import { Links } from './Links';
 import { parseWhen } from '../when';
 import { toast } from '../toast';
 import { Sheet } from './Sheet';
@@ -133,6 +134,11 @@ export function Home() {
               return k && k > 1 ? <span class="streak"> · {k} in a row</span> : null;
             })()}
           </a>
+          {(() => {
+            const n = get(t.noteId), it = t.itemId ? n?.items.find((i) => i.id === t.itemId) : undefined;
+            const src = it ?? n;
+            return src && <Links links={src.links} lead={src.lead} due={t.at} compact />;
+          })()}
           <span class={'due' + (t.late ? ' late' : '')}>{fmtDue(t.at, t.slot)}</span>
         </div>
         {hint && (

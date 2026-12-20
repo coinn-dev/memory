@@ -29,6 +29,24 @@ function timing<T extends { due?: number; repeat?: Repeat; slot?: Slot }>(o: T, 
   return o;
 }
 
+/** links + leave_minutes of `a` onto a note or item. */
+function needs<T extends { links?: { label: string; url: string }[]; lead?: number }>(o: T, a: any): T {
+  if (Array.isArray(a.links)) {
+    const ok = a.links
+      .map((l: any) => ({ label: String(l?.label ?? '').trim().slice(0, 30), url: String(l?.url ?? '').trim() }))
+      .filter((l: any) => l.label && /^(https:\/\/|tel:|mailto:|geo:)/i.test(l.url))
+      .slice(0, 4);
+    if (ok.length) o.links = ok;
+    else delete o.links;
+  }
+  if (a.leave_minutes != null) {
+    const m = Math.round(+a.leave_minutes);
+    if (m > 0 && m <= 24 * 60) o.lead = m;
+    else delete o.lead;
+  }
+  return o;
+}
+
 /** colour / important / spare / event fields of `a` onto a note. */
 function looks(o: Note, a: any) {
   if (a.color != null) {
@@ -62,7 +80,7 @@ function patchItem(it: Item, a: any): Item {
   if (a.done != null) o.done = !!a.done;
   else if (a.due) o.done = false; // scheduling an item reopens it
   if (!o.done) delete o.done;
-  return timing(o, a);
+  return needs(timing(o, a), a);
 }
 
 function applyItems(items: Item[], patches: any[]): Item[] {
@@ -102,6 +120,7 @@ export function run(tool: string, a: any, undo: Undo, done: string[]): object {
       if (a.pinned) draft.pinned = true;
       looks(draft, a);
       timing(draft, a);
+      needs(draft, a);
       if (type === 'note') draft.body = String(a.body ?? (a.items ?? []).map((i: any) => i.text).join('\n'));
       else {
         draft.items = applyItems([], a.items);
@@ -120,6 +139,7 @@ export function run(tool: string, a: any, undo: Undo, done: string[]): object {
       if (a.pinned != null) next.pinned = !!a.pinned || undefined;
       looks(next, a);
       timing(next, a);
+      needs(next, a);
       if (a.items?.length) {
         if (next.type === 'note') throw new Error('This is a text note: edit its body, or also pass type to make it a list');
         // drop the blank placeholder item a conversion may have left

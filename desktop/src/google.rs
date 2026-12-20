@@ -13,7 +13,8 @@ use std::net::TcpListener;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata";
+/// Memory's Drive folder for sync, plus Google Calendar (shown in the calendar; Google lets people untick it).
+pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events";
 const AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN: &str = "https://oauth2.googleapis.com/token";
 const FILES: &str = "https://www.googleapis.com/drive/v3/files";
@@ -279,6 +280,85 @@ fn access_token(agent: &ureq::Agent, refresh: &str, fresh: bool) -> Result<Strin
         return Err(SIGN_IN_AGAIN.into());
     }
     Err(format!("Google {status}"))
+}
+
+/* ---------- Google Calendar ---------- */
+
+/// What the calendar needs from one Google Calendar event.
+pub struct GEvent {
+    pub id: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub all_day: bool,
+    pub place: String,
+}
+
+/// Events from the person's main Google Calendar between two times (ms).
+pub fn calendar_events(agent: &ureq::Agent, from: i64, to: i64) -> Result<Vec<GEvent>, String> {
+    let refresh = crate::settings::Settings::load().google_refresh();
+    if refresh.is_empty() {
+        return Err("Sign in with Google on this PC (Settings → Sync) to show Google Calendar here.".into());
+    }
+    let iso = |t: i64| chrono::DateTime::from_timestamp_millis(t).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let day = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().map(|d| crate::time::from_local(d.and_hms_opt(0, 0, 0).unwrap_or_default()));
+    let mut out = Vec::new();
+    let mut page = String::new();
+    for _ in 0..12 {
+        let mut url = format!(
+            "https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin={}&timeMax={}",
+            iso(from),
+            iso(to)
+        );
+        if !page.is_empty() {
+            url.push_str(&format!("&pageToken={}", enc(&page)));
+        }
+        let mut body = None;
+        for attempt in 0..2 {
+            let auth = format!("Bearer {}", access_token(agent, &refresh, attempt > 0)?);
+            let mut r = agent.get(&url).header("Authorization", &auth).config().http_status_as_error(false).build().call().map_err(|e| format!("Offline or network error ({e})"))?;
+            let status = r.status().as_u16();
+            let text = r.body_mut().with_config().limit(32 * 1024 * 1024).read_to_string().unwrap_or_default();
+            match status {
+                401 if attempt == 0 => continue,
+                200 => {
+                    body = Some(text);
+                    break;
+                }
+                403 => return Err("Google Calendar isn't allowed for Memory yet: sign out and back in with Google on this PC (Settings → Sync) and leave Calendar ticked.".into()),
+                s => return Err(format!("Google Calendar {s}")),
+            }
+        }
+        let v: Value = serde_json::from_str(&body.ok_or(SIGN_IN_AGAIN)?).unwrap_or(Value::Null);
+        for e in v["items"].as_array().into_iter().flatten() {
+            if e["status"] == "cancelled" {
+                continue;
+            }
+            let all_day = e["start"]["date"].is_string();
+            let (start, end) = if all_day {
+                let s = day(e["start"]["date"].as_str().unwrap_or_default());
+                let en = e["end"]["date"].as_str().and_then(day).or(s);
+                (s, en)
+            } else {
+                let p = |x: &Value| x["dateTime"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp_millis());
+                (p(&e["start"]), p(&e["end"]))
+            };
+            let Some(start) = start else { continue };
+            out.push(GEvent {
+                id: e["id"].as_str().unwrap_or_default().into(),
+                title: e["summary"].as_str().filter(|s| !s.is_empty()).unwrap_or("(No title)").into(),
+                start,
+                end: end.unwrap_or(start).max(start),
+                all_day,
+                place: e["location"].as_str().unwrap_or_default().into(),
+            });
+        }
+        match v["nextPageToken"].as_str() {
+            Some(p) => page = p.into(),
+            None => break,
+        }
+    }
+    Ok(out)
 }
 
 /* ---------- the Drive app folder ---------- */

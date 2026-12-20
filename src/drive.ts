@@ -70,6 +70,38 @@ async function token(): Promise<string> {
   }
 }
 
+/** An access token for other Google scopes (asked for on their own, so Drive sync never needs them). */
+const tokens = new Map<string, { token: string; exp: number }>();
+export async function googleToken(scopes: string[], interactive = false): Promise<string> {
+  const k = scopes.join(' ');
+  const c = tokens.get(k);
+  if (c && c.exp > Date.now()) return c.token;
+  const p = (await auth()).x;
+  try {
+    const r: any = await Promise.race([
+      p.authorize({ interactive, scopes }),
+      new Promise((_, no) => setTimeout(() => no(new Error("Google didn't answer. Check your connection and try again.")), interactive ? 120e3 : 20e3)),
+    ]);
+    tokens.set(k, { token: r.accessToken, exp: Date.now() + 50 * 60e3 });
+    return r.accessToken;
+  } catch (e: any) {
+    if (interactive) throw e;
+    const err = new Error('Google Calendar needs you to connect it again (Calendar settings → Google).');
+    (err as any).signin = true;
+    throw err;
+  }
+}
+
+/** A Google API request with that scope's token, renewed once if it expired. */
+export async function googleFetch(scopes: string[], url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+  const r = await fetch(url, { ...init, cache: 'no-store', headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await googleToken(scopes)}` } });
+  if (r.status === 401 && retry) {
+    tokens.delete(scopes.join(' '));
+    return googleFetch(scopes, url, init, false);
+  }
+  return r;
+}
+
 /** One Drive request, renewing the token once if Google says it expired. */
 async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const r = await fetch(url, { ...init, cache: 'no-store', headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await token()}` } });

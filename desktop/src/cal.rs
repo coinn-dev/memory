@@ -53,6 +53,7 @@ impl Source {
     pub fn label(&self) -> &'static str {
         match self.kind.as_str() {
             "notion" => "Notion",
+            "google" => "Google account",
             "file" => "Uploaded file",
             _ => "Calendar link",
         }
@@ -452,6 +453,10 @@ pub fn fetch(s: &Source, agent: &ureq::Agent) -> FetchResult {
     let events = (|| -> Result<Vec<Event>, String> {
         match s.kind.as_str() {
             "notion" => notion(s, agent, from, to),
+            "google" => Ok(crate::google::calendar_events(agent, from, to)?
+                .into_iter()
+                .map(|e| Event { src: s.id.clone(), uid: e.id, title: e.title, start: e.start, end: e.end, all_day: e.all_day, place: e.place })
+                .collect()),
             kind => {
                 let text = if kind == "file" {
                     s.ics.clone().unwrap_or_default()

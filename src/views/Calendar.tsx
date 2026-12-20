@@ -1,3 +1,4 @@
+import { Links } from './Links';
 import { withUndo } from '../toast';
 import { Sheet } from './Sheet';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -234,10 +235,17 @@ export function Calendar({ day, add: adding }: { day?: string; add?: boolean } =
               <span class={'amark ' + tone(e)} />
             )}
             {e.noteId ? (
-              <a class="amain" href={`#/note/${e.noteId}`}>
-                <span>{e.title}</span>
-                {e.where && <span class="faint"> · {e.where}</span>}
-              </a>
+              <>
+                <a class="amain" href={`#/note/${e.noteId}`}>
+                  <span>{e.title}</span>
+                  {e.where && <span class="faint"> · {e.where}</span>}
+                </a>
+                {(() => {
+                  const n = get(e.noteId!), it = e.itemId ? n?.items.find((i) => i.id === e.itemId) : undefined;
+                  const src = it ?? n;
+                  return src && <Links links={src.links} lead={src.lead} due={e.start} compact />;
+                })()}
+              </>
             ) : (
               <div
                 class={'amain' + (e.detail ? ' two' : '')}

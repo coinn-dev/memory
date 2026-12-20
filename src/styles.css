@@ -653,3 +653,14 @@ button.synced { background: none; padding: 8px 0; min-height: 36px; }
 .arow.note input[type='checkbox']:checked::after, .trow.note input[type='checkbox']:checked::after {
   content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
+
+/* ---------- what a task needs ---------- */
+.links { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.links.compact { flex: none; }
+.lchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--soft); color: var(--fg); font-size: 13px; white-space: nowrap; transition: background-color var(--t-fast) var(--ease); }
+.lchip:active { background: var(--line); }
+.lchip.quiet { background: none; color: var(--mute); padding: 0 4px; }
+.lchip .faint { font-size: 12px; }
+.note-links { margin: 0 0 8px; }
+.item { flex-wrap: wrap; }
+.item-links { flex-basis: 100%; padding: 0 0 6px 32px; }

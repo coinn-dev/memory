@@ -26,6 +26,12 @@ export interface Settings {
   toured: boolean;
   /** Calendar style on the widget, PC desk card and wallpaper (see CAL_STYLES). */
   calStyle: string;
+  /** Minutes of heads-up before timed things (0 = none). */
+  notifyAhead: number;
+  /** A short summary of the day at 8:00. */
+  morningBrief: boolean;
+  /** Heads-ups for calendar events too. */
+  notifyEvents: boolean;
 }
 
 const KEY = 'memory.settings';
@@ -47,6 +53,9 @@ const defaults: Settings = {
   lockHash: '',
   toured: false,
   calStyle: 'east',
+  notifyAhead: 10,
+  morningBrief: true,
+  notifyEvents: true,
 };
 
 let s: Settings = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };

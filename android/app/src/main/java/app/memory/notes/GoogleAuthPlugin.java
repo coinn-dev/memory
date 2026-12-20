@@ -18,7 +18,11 @@ import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+
+import com.getcapacitor.JSArray;
 
 /**
  * "Sign in with Google" for sync: asks for access to Memory's own hidden folder in the person's Drive
@@ -32,6 +36,18 @@ public class GoogleAuthPlugin extends Plugin {
     private ActivityResultLauncher<IntentSenderRequest> launcher;
     private PluginCall pending;
     private boolean sheetOpen; // Google's account sheet is showing for `pending`
+    private List<Scope> lastScopes = Collections.singletonList(new Scope(SCOPE));
+
+    /** The scopes asked for: Drive's app folder by default, or the call's `scopes` (e.g. Google Calendar). */
+    private static List<Scope> scopes(PluginCall call) {
+        List<Scope> out = new ArrayList<>();
+        try {
+            JSArray a = call.getArray("scopes");
+            if (a != null) for (int i = 0; i < a.length(); i++) out.add(new Scope(a.getString(i)));
+        } catch (Throwable ignored) {}
+        if (out.isEmpty()) out.add(new Scope(SCOPE));
+        return out;
+    }
 
     @Override
     public void load() {
@@ -59,8 +75,9 @@ public class GoogleAuthPlugin extends Plugin {
     public void authorize(PluginCall call) {
         final boolean interactive = Boolean.TRUE.equals(call.getBoolean("interactive", false));
         CrashReport.mark(getContext(), interactive ? "google sign-in" : "google token");
+        final List<Scope> want = scopes(call);
         try {
-            AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
+            AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(want).build();
             Identity.getAuthorizationClient(getActivity())
                 .authorize(req)
                 .addOnSuccessListener(r -> {
@@ -78,6 +95,7 @@ public class GoogleAuthPlugin extends Plugin {
                             PluginCall old = take();
                             if (old != null) old.reject("Sign-in was replaced");
                             pending = call;
+                            lastScopes = want;
                             sheetOpen = true;
                             CrashReport.mark(getContext(), "google sheet");
                             if (launcher != null) launcher.launch(new IntentSenderRequest.Builder(pi.getIntentSender()).build());
@@ -114,7 +132,7 @@ public class GoogleAuthPlugin extends Plugin {
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             if (pending == null) return; // the sheet's answer arrived first
             try {
-                AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
+                AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(lastScopes).build();
                 Identity.getAuthorizationClient(getActivity())
                     .authorize(req)
                     .addOnSuccessListener(r -> {

@@ -4,8 +4,9 @@ import { Icon } from '../icons';
 import { ago } from '../time';
 import { Group, More, Row } from './Group';
 import { CAL_STYLES, setSettings, useSettings } from '../settings';
+import { android } from '../native';
 
-const KIND: Record<SourceKind, string> = { ics: 'Calendar link', notion: 'Notion', file: 'Uploaded file' };
+const KIND: Record<SourceKind, string> = { ics: 'Calendar link', notion: 'Notion', file: 'Uploaded file', google: 'Google account' };
 
 function status(s: CalSource): [string, boolean] {
   if (s.off) return ['Hidden', false];
@@ -52,6 +53,24 @@ export function CalendarSettings() {
     }
   };
 
+  /** Google Calendar from the account itself: editable by the assistant, no secret link needed. */
+  const google = async () => {
+    setMsg('Opening Google…');
+    try {
+      await (await import('../gcal')).connect();
+      const have = liveSources().find((s) => s.kind === 'google');
+      if (have) {
+        putSource({ ...have, off: false });
+        refresh(have.id);
+      } else addSource({ kind: 'google', name: 'Google Calendar' });
+      // The same calendar added earlier by its secret link would show twice: hide that one.
+      for (const s of liveSources()) if (s.kind === 'ics' && /calendar\.google\.com/i.test(s.url ?? '') && !s.off) putSource({ ...s, off: true });
+      setMsg('Google Calendar is connected. The assistant can add and change events in it now');
+    } catch (e: any) {
+      setMsg("Couldn't connect Google Calendar: " + (e?.message ?? e));
+    }
+  };
+
   const toggle = (k: 'ics' | 'notion') => (setForm(form === k ? '' : k), setF({}), setMsg(''));
 
   return (
@@ -83,6 +102,11 @@ export function CalendarSettings() {
       })}
 
       <Row label="Add a calendar">
+        {android && (
+          <button class="tbtn" onClick={google}>
+            Google
+          </button>
+        )}
         <button class={'tbtn' + (form === 'ics' ? ' on' : '')} onClick={() => toggle('ics')}>
           Link
         </button>

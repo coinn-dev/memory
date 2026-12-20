@@ -29,6 +29,15 @@ export interface Item {
   /** Repeating items: times done in a row on time, and when last done. */
   streak?: number;
   lastDone?: number;
+  /** What the task needs: directions, a website, a phone number… (added by you or the assistant). */
+  links?: Link[];
+  /** Remind this many minutes before (travel time, getting ready). */
+  lead?: number;
+}
+
+export interface Link {
+  label: string;
+  url: string;
 }
 
 export interface Note {
@@ -45,6 +54,8 @@ export interface Note {
   due?: number;
   repeat?: Repeat;
   slot?: Slot;
+  links?: Link[];
+  lead?: number;
   created: number;
   updated: number;
   deleted?: boolean; // tombstone, kept so deletions sync
