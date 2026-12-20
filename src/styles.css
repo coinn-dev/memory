@@ -693,22 +693,45 @@ button.synced { background: none; padding: 8px 0; min-height: 36px; }
 .private-row { color: var(--fg); }
 .private-row svg { flex: none; margin-right: 10px; color: var(--mute); }
 
-/* ---------- Ramble from anywhere: the red button ---------- */
+/* ---------- Ramble from anywhere: the red button ----------
+ * A lit red sphere rather than a flat disc: light from the top left, a soft inner shade, a halo that
+ * breathes gently while it waits and follows your voice while you hold it.
+ */
+.ramble-fab-wrap { position: fixed; z-index: 40; right: 24px; bottom: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.ramble-fab-wrap.top { bottom: auto; top: 16px; }
 .ramble-fab {
-  position: fixed; z-index: 4; right: 24px; bottom: 24px;
-  width: 60px; height: 60px; border-radius: 50%; border: 0;
-  display: grid; place-items: center;
-  background: #d7332a; color: #fff;
-  box-shadow: 0 0 0 5px color-mix(in srgb, #d7332a 16%, transparent), 0 6px 18px rgba(120, 20, 10, 0.32);
-  cursor: pointer; -webkit-tap-highlight-color: transparent;
-  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+  position: relative; width: 64px; height: 64px; border-radius: 50%; border: 0; padding: 0;
+  display: grid; place-items: center; color: #fff; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  background: radial-gradient(circle at 34% 28%, #ff7a63 0%, #e8402f 42%, #c42419 78%, #a8180f 100%);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.45), inset 0 -8px 14px rgba(110, 0, 0, 0.35), 0 12px 26px -8px rgba(196, 36, 25, 0.65), 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), filter 0.2s var(--ease);
 }
-.ramble-fab:hover { background: #c22a22; }
-.ramble-fab:active { transform: scale(0.94); }
-.ramble-fab:focus-visible { outline: 2px solid var(--fg); outline-offset: 4px; }
-.ramble-fab.raised { bottom: auto; top: 16px; width: 44px; height: 44px; box-shadow: 0 0 0 4px color-mix(in srgb, #d7332a 14%, transparent), 0 3px 10px rgba(120, 20, 10, 0.25); }
+.ramble-fab svg { position: relative; filter: drop-shadow(0 1px 1px rgba(90, 0, 0, 0.45)); }
+.ramble-fab:hover { filter: brightness(1.06); }
+.ramble-fab:focus-visible { outline: 2px solid var(--fg); outline-offset: 5px; }
+.ramble-fab-ring {
+  position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(232, 64, 47, 0.32) 55%, rgba(232, 64, 47, 0) 72%);
+  animation: ramble-breathe 2.8s ease-in-out infinite;
+}
+@keyframes ramble-breathe { 0%, 100% { transform: scale(0.94); opacity: 0.55; } 50% { transform: scale(1.1); opacity: 1; } }
+/* holding: bigger, and the halo is your voice */
+.ramble-fab.live { transform: scale(1.14); }
+.ramble-fab.live .ramble-fab-ring {
+  animation: none; inset: -14px; opacity: 1;
+  transform: scale(calc(1 + var(--mic, 0) * 1.4)); transition: transform 0.08s linear;
+  background: radial-gradient(circle, rgba(255, 90, 70, 0.45) 50%, rgba(255, 90, 70, 0) 72%);
+}
+/* slid away: let go to cancel */
+.ramble-fab.away { background: radial-gradient(circle at 34% 28%, #9a9a9a, #5f5f5f 70%); box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.35), 0 8px 20px -8px rgba(0,0,0,0.5); transform: scale(1.04); }
+.ramble-fab.away .ramble-fab-ring { animation: none; opacity: 0; }
+.ramble-fab-wrap.top .ramble-fab { width: 46px; height: 46px; }
+.ramble-tip { background: var(--fg); color: var(--bg); font-size: 13px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); animation: fade 0.2s var(--ease) both; white-space: nowrap; }
+.ramble-fab-wrap.top .ramble-tip { order: 2; }
+.hold-hint { margin: 0 auto; color: var(--mute); font-size: 14px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .ramble-fab-ring { animation: none; } }
 @media (max-width: 700px) {
-  .ramble-fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 58px; height: 58px; }
-  .ramble-fab.raised { bottom: auto; top: calc(12px + env(safe-area-inset-top)); width: 44px; height: 44px; }
+  .ramble-fab-wrap { right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .ramble-fab-wrap.top { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
 }
 .ai-bar { padding-right: 52px; } /* room for the Ramble button */

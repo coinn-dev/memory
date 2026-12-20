@@ -188,6 +188,13 @@ pub fn check() -> Result<Option<String>, String> {
     // Swap: running exe → .old, new → exe name. Windows allows renaming a running program.
     let old = sibling(&cur, "old");
     let _ = std::fs::remove_file(&old);
+    if !cur.exists() {
+        // The running exe was moved, renamed or deleted while Memory was open: put the new one where it
+        // was, so the next start is up to date anyway.
+        std::fs::rename(&staged, &cur).map_err(|e| format!("Can't put the update in place ({e})"))?;
+        remember_release(v, &release);
+        return Ok(Some(release));
+    }
     std::fs::rename(&cur, &old).map_err(|e| format!("Can't replace Memory.exe ({e})"))?;
     if let Err(e) = std::fs::rename(&staged, &cur) {
         let _ = std::fs::rename(&old, &cur);

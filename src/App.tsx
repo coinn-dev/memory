@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { go, useRoute } from './router';
 import { Icon, type IconName } from './icons';
 import { create, ready } from './store';
@@ -51,6 +51,72 @@ function shortcuts(e: KeyboardEvent) {
   if (e.key === 'Escape' && !typing && location.hash.startsWith('#/note/') && !document.querySelector('.sheet')) go('notes');
 }
 
+/**
+ * Ramble from anywhere: hold the red button and talk, let go to send (slide off it to cancel). A quick tap
+ * shows how; Enter or Alt+R opens Ramble to talk hands-free.
+ */
+function RambleButton({ top }: { top: boolean }) {
+  const [hold, setHold] = useState<'off' | 'on' | 'away'>('off');
+  const [open, setOpen] = useState(false);
+  const [hint, setHint] = useState(false);
+  const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const from = useRef({ x: 0, y: 0 });
+  const state = useRef(hold);
+  state.current = hold;
+
+  const down = (e: PointerEvent) => {
+    if (e.button > 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    from.current = { x: e.clientX, y: e.clientY };
+    setHint(false);
+    t.current = setTimeout(() => {
+      navigator.vibrate?.(18);
+      setHold('on');
+      setOpen(true);
+    }, 140);
+  };
+  const move = (e: PointerEvent) => {
+    if (state.current === 'off') return;
+    const far = Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > 110;
+    if (far !== (state.current === 'away')) (navigator.vibrate?.(8), setHold(far ? 'away' : 'on'));
+  };
+  const up = () => {
+    clearTimeout(t.current);
+    if (state.current === 'off') {
+      // a tap: show how it works
+      setHint(true);
+      setTimeout(() => setHint(false), 2600);
+      return;
+    }
+    dispatchEvent(new Event(state.current === 'away' ? 'ramble-cancel' : 'ramble-release'));
+    setHold('off');
+  };
+
+  return (
+    <>
+      {open && <Ramble held onClose={() => setOpen(false)} />}
+      {(!open || hold !== 'off') && (
+        <div class={'ramble-fab-wrap' + (top ? ' top' : '')}>
+          {hint && <span class="ramble-tip">Hold to talk</span>}
+          <button
+            class={'ramble-fab' + (hold === 'on' ? ' live' : hold === 'away' ? ' away' : '')}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => e.detail === 0 && go('ramble')} // keyboard: Enter/Space opens Ramble
+            aria-label="Ramble: hold to talk, let go to send. Press Enter or Alt+R to talk hands-free"
+          >
+            <span class="ramble-fab-ring" aria-hidden="true" />
+            <Icon n={hold === 'away' ? 'x' : 'mic'} s={top ? 20 : 26} />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function App() {
   useEffect(() => (addEventListener('keydown', shortcuts), () => removeEventListener('keydown', shortcuts)), []);
   const [r0 = 'home', r1, r2] = useRoute();
@@ -73,12 +139,7 @@ export function App() {
           </a>
         ))}
       </nav>
-      {loaded && r0 !== 'ramble' && (
-        // Ramble from anywhere: one tap and it's already listening
-        <button class={'ramble-fab' + (r0 === 'ai' ? ' raised' : '')} onClick={() => (navigator.vibrate?.(10), go('ramble'))} aria-label="Ramble: say what's on your mind (Alt+R)" title="Ramble · Alt+R">
-          <Icon n="mic" s={r0 === "ai" ? 20 : 26} />
-        </button>
-      )}
+      {loaded && r0 !== 'ramble' && <RambleButton top={r0 === 'ai'} />}
       <main class={'main' + (r0 === 'ramble' ? '' : ' view-in')} key={r0 === 'note' ? 'note/' + r1 : r0}>
         {!loaded ? null : r0 === 'note' && r1 ? (
           <Editor key={r1} id={r1} />

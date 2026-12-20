@@ -12,11 +12,16 @@ type Phase = 'start' | 'listening' | 'hearing' | 'saving' | 'done' | 'error';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-const leave = () => (history.length > 1 ? history.back() : go('calendar'));
+const leavePage = () => (history.length > 1 ? history.back() : go('calendar'));
 
-/** Talk freely; Gemini turns it into notes and reminders. */
-export function Ramble() {
+/**
+ * Talk freely; Gemini turns it into notes and reminders. As a page (#/ramble) it listens until Done. With
+ * `held`, it's the walkie-talkie from the red button: it listens while the button is held and sends when
+ * it's let go (the button fires 'ramble-release', or 'ramble-cancel' when you slide off it).
+ */
+export function Ramble({ held, onClose }: { held?: boolean; onClose?: () => void } = {}) {
   const s = useSettings();
+  const leave = onClose ?? leavePage;
   const [phase, setPhase] = useState<Phase>('start');
   const [secs, setSecs] = useState(0);
   const [heard, setHeard] = useState('');
@@ -28,6 +33,8 @@ export function Ramble() {
   const orb = useRef<HTMLDivElement>(null);
   const undo = useRef<Undo>({});
   const ctl = useRef<AbortController | null>(null);
+  const released = useRef(false);
+  const [holding, setHolding] = useState(!!held); // after the first round, Again works by tapping
 
   const start = async () => {
     setErr('');
@@ -40,6 +47,7 @@ export function Ramble() {
     try {
       rec.current = await record(() => finish());
       setPhase('listening');
+      if (released.current) finish(); // let go before the mic was ready
     } catch (e: any) {
       setErr(e.message || String(e));
       setPhase('error');
@@ -89,6 +97,20 @@ export function Ramble() {
     leave();
   };
 
+  // Held: let go to send, slide away to cancel.
+  useEffect(() => {
+    if (!held) return;
+    const up = () => {
+      if (released.current) return;
+      released.current = true;
+      finish();
+    };
+    const cancel = () => close();
+    addEventListener('ramble-release', up);
+    addEventListener('ramble-cancel', cancel);
+    return () => (removeEventListener('ramble-release', up), removeEventListener('ramble-cancel', cancel));
+  }, []);
+
   // Start listening right away.
   useEffect(() => {
     if (s.geminiKey) start();
@@ -102,6 +124,7 @@ export function Ramble() {
   useEffect(() => {
     if (phase !== 'listening') {
       orb.current?.style.removeProperty('--lvl');
+      document.documentElement.style.removeProperty('--mic');
       return;
     }
     let raf = 0;
@@ -110,6 +133,7 @@ export function Ramble() {
       const r = rec.current;
       if (r) {
         orb.current?.style.setProperty('--lvl', String(1 + r.level() * 0.55));
+        document.documentElement.style.setProperty('--mic', r.level().toFixed(3)); // the red button follows your voice too
         if (t - last > 250) setSecs(r.seconds()), (last = t);
       }
       raf = requestAnimationFrame(frame);
@@ -184,7 +208,8 @@ export function Ramble() {
       </div>
 
       <div class="ramble-bottom">
-        {phase === 'listening' && (
+        {phase === 'listening' && holding && <p class="hold-hint">Let go to send · slide away to cancel</p>}
+        {phase === 'listening' && !holding && (
           <>
             <button class="pill" onClick={close}>
               Cancel
@@ -214,7 +239,7 @@ export function Ramble() {
                 Undo
               </button>
             )}
-            <button class="pill" onClick={start}>
+            <button class="pill" onClick={() => (setHolding(false), (released.current = false), start())}>
               Again
             </button>
             <button class="pill solid" onClick={leave}>
@@ -227,7 +252,7 @@ export function Ramble() {
             <button class="pill" onClick={close}>
               Close
             </button>
-            <button class="pill solid" onClick={start}>
+            <button class="pill solid" onClick={() => (setHolding(false), (released.current = false), start())}>
               Try again
             </button>
           </>
