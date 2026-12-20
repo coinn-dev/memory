@@ -90,6 +90,24 @@ async function pull() {
  * Chromebook: what the wallpaper shows, for the extension's background worker, which draws it and
  * keeps it current (at midnight too) while Memory's window is closed.
  */
+/** What the desk card shows (wallpaper and Desk view), sized for a W×H picture. */
+export function deskData(W: number, H: number) {
+  const s = snapshot();
+  const now = Date.now();
+  return {
+    on: !!settings().wallpaper,
+    style: s.style,
+    weekStart: s.weekStart,
+    marks: s.marks,
+    entries: s.entries.filter((e) => Math.max(e.e, e.s) >= new Date(now).setHours(0, 0, 0, 0) && e.s < now + 15 * DAY).slice(0, 60),
+    W,
+    H,
+    dpr: devicePixelRatio || 1,
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    at: now,
+  };
+}
+
 async function pushWall(set = false) {
   const s = snapshot();
   const now = Date.now();
@@ -132,7 +150,7 @@ export function startWidget() {
           wallStatus: {
             ok: false,
             at: Date.now(),
-            err: granted === false ? `Memory wasn't given the wallpaper permission. Press Reload on chrome://extensions (${os})` : `this Chromebook doesn't let apps change the wallpaper. If a school or work manages it, its admin may have locked the wallpaper (${os})`,
+            err: granted === false ? `Memory wasn't given the wallpaper permission. Press Reload on chrome://extensions (${os})` : `this Chromebook doesn't let apps change the wallpaper. If a school or work manages it, its admin may have locked the wallpaper (${os}). Desk view in Settings → Chromebook shows the same card instead`,
           },
         });
       }),

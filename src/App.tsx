@@ -12,6 +12,7 @@ import { Ramble } from './views/Ramble';
 import { UpdateBar } from './views/UpdateBar';
 import { Toast } from './views/Toast';
 import { KeyAsk, Tour } from './views/Tour';
+import { Desk } from './views/Desk';
 import { Lock } from './views/Lock';
 import { isLocked, onLock } from './lock';
 import { useSettings } from './settings';
@@ -55,6 +56,7 @@ export function App() {
   const [, relock] = useState(0);
   useEffect(() => onLock(() => relock((x) => x + 1)), []);
   if (isLocked()) return <Lock />;
+  if (r0 === 'desk') return <Desk />;
   const section = r0 === 'note' ? 'notes' : r0 === 'ramble' ? 'calendar' : r0;
 
   return (

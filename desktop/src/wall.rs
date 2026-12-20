@@ -493,12 +493,49 @@ pub(crate) mod win {
         }
     }
 
+    static CARD: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+    /// Back to the bottom of the stack, without moving, resizing or activating it.
+    fn sink() {
+        let h = CARD.load(std::sync::atomic::Ordering::Relaxed);
+        if h != 0 {
+            unsafe { SetWindowPos(h as HWND, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+        }
+    }
+
+    /// Some windows appear or come forward without the card being asked to move (installers,
+    /// admin windows, windows that place themselves at the bottom), which could leave them under
+    /// the card. Whenever any window comes forward, appears or is restored, the card sinks again.
+    unsafe fn keep_at_bottom(hwnd: HWND) {
+        use windows_sys::Win32::UI::Accessibility::*;
+        unsafe extern "system" fn hook(_: HWINEVENTHOOK, _ev: u32, h: HWND, obj: i32, _child: i32, _: u32, _: u32) {
+            let card = CARD.load(std::sync::atomic::Ordering::Relaxed);
+            if obj != OBJID_WINDOW || h.is_null() || h as isize == card {
+                return;
+            }
+            // only top-level windows matter
+            if unsafe { GetAncestor(h, GA_ROOT) } != h {
+                return;
+            }
+            sink();
+        }
+        if CARD.swap(hwnd as isize, std::sync::atomic::Ordering::Relaxed) != 0 {
+            return; // hooks already in place
+        }
+        unsafe {
+            for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW)] {
+                SetWinEventHook(a, b, std::ptr::null_mut(), Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            }
+        }
+    }
+
     /// Puts the card on the desktop layer: owned by the desktop (so it survives Win+D), never
     /// activated by clicks, out of the taskbar and Alt+Tab, at the bottom of the window stack.
     pub fn pin(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
         let hwnd = hwnd as HWND;
         unsafe {
             frameless(hwnd);
+            keep_at_bottom(hwnd);
             SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_host() as isize);
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) as isize);

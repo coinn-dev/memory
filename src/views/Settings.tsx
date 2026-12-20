@@ -440,6 +440,17 @@ function ChromebookGroup() {
   useEffect(() => void import('../chrome').then(({ extGet }) => extGet('openAtStart', true).then(setStart)), []);
   return (
     <Group title="Chromebook" foot="Ctrl+Shift+M opens Memory from anywhere. Press the full-screen key, or put Memory on a desk of its own">
+      <Row label="Desk view" sub="Today, the month and what's coming up, full screen and always current. Keep it on a desk of its own">
+        <button
+          class="tbtn"
+          onClick={() => {
+            const c = (globalThis as any).chrome;
+            c.windows.create({ url: c.runtime.getURL('index.html#/desk'), type: 'popup', state: 'fullscreen', focused: true });
+          }}
+        >
+          Open
+        </button>
+      </Row>
       <label class="srow tap">
         <div class="srow-l">
           <div class="srow-t">Open when you sign in</div>
