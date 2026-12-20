@@ -1,4 +1,7 @@
 :root {
+  /* the button colour: ink unless chosen in Settings → Appearance */
+  --accent: var(--fg);
+  --on-accent: var(--bg);
   --bg: #fafafa;
   --fg: #111;
   --mute: #8a8a8a;
@@ -44,7 +47,7 @@ button, .btn { cursor: pointer; }
 button:disabled { opacity: 0.35; cursor: default; }
 ::placeholder { color: var(--mute); }
 button:focus-visible, a:focus-visible, select:focus-visible, .btn:focus-within { outline: 1.5px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
-input[type='checkbox'] { accent-color: var(--fg); width: 18px; height: 18px; margin: 0; cursor: pointer; flex: none; }
+input[type='checkbox'] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; cursor: pointer; flex: none; }
 
 /* ---------- layout ---------- */
 .app { display: flex; min-height: 100%; }
@@ -195,7 +198,7 @@ button.due:hover { background: var(--soft); }
 .ask-row { display: flex; align-items: center; gap: 8px; }
 .scope { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; margin-left: -8px; border-radius: 16px; font-size: 13px; color: var(--mute); max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .scope:hover, .scope.on { background: var(--soft); color: var(--fg); }
-.send { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--fg); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.send { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
 .send:disabled { opacity: 0.18; }
 .send:active:not(:disabled) { transform: scale(0.94); }
 .scope-pick h3 { margin-bottom: 8px; }
@@ -258,7 +261,7 @@ button.due:hover { background: var(--soft); }
 .cday.out { color: var(--mute); }
 .cday.out .lines, .cday.out .dots { opacity: 0.45; }
 .cday.sel .n { box-shadow: inset 0 0 0 1.5px var(--fg); }
-.cday.today .n { background: var(--fg); color: var(--bg); font-weight: 600; box-shadow: none; }
+.cday.today .n { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none; }
 .lines { display: grid; gap: 2px; width: 100%; min-width: 0; }
 .lines i { position: relative; font-style: normal; font-size: 12px; line-height: 1.4; padding-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lines i::before { content: ''; position: absolute; left: 0; top: 0.3em; bottom: 0.3em; width: 2px; border-radius: 2px; background: var(--mute); }
@@ -306,7 +309,7 @@ h2.agenda-title .faint { font-weight: 400; }
 .ramble-mid { display: grid; place-items: center; align-content: center; gap: 30px; text-align: center; min-height: 0; overflow: auto; }
 .orb-wrap { position: relative; width: 220px; height: 220px; display: grid; place-items: center; }
 .orb {
-  width: 120px; height: 120px; border-radius: 50%; background: var(--fg);
+  width: 120px; height: 120px; border-radius: 50%; background: var(--accent);
   transform: scale(var(--lvl, 1)); transition: transform 0.12s linear, width 0.6s var(--ease), height 0.6s var(--ease), opacity 0.6s var(--ease);
 }
 .orb-ring { position: absolute; inset: 50px; border-radius: 50%; border: 1px solid var(--mute); opacity: 0; }
@@ -326,7 +329,7 @@ h2.agenda-title .faint { font-weight: 400; }
 .ramble-bottom { display: flex; justify-content: center; gap: 10px; }
 .pill { padding: 12px 26px; border-radius: 99px; border: 1px solid var(--line); font-size: 15px; transition: background-color 0.25s var(--ease), transform 0.25s var(--ease); }
 .pill:active { transform: scale(0.96); }
-.pill.solid { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pill.solid { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .mic-btn { flex: none; }
 
 /* ---------- calendar settings ---------- */
@@ -423,7 +426,7 @@ h2.agenda-title .faint { font-weight: 400; }
 .help { font-size: 13px; color: var(--mute); }
 
 /* Sync: one quiet primary action, the rest folded away */
-button.google { padding: 9px 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 14px; letter-spacing: 0.01em; }
+button.google { padding: 9px 16px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 14px; letter-spacing: 0.01em; }
 button.google:hover:not(:disabled) { opacity: 0.88; }
 details.adv { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 details.adv > summary { cursor: pointer; color: var(--mute); font-size: 14px; list-style: none; }
@@ -585,7 +588,7 @@ button.synced { background: none; padding: 8px 0; min-height: 36px; }
 .tbtn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--fg); cursor: pointer; transition: background-color var(--t-fast) var(--ease); }
 .tbtn:hover:not(:disabled), .tbtn.on { background: var(--soft); }
 .tbtn:active:not(:disabled) { transform: scale(0.97); }
-.pbtn { height: 36px; padding: 0 16px; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 500; transition: opacity var(--t-fast) var(--ease); }
+.pbtn { height: 36px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 500; transition: opacity var(--t-fast) var(--ease); }
 .pbtn:hover:not(:disabled) { opacity: 0.86; }
 
 /* segmented controls sit inside the row at control height */
@@ -595,7 +598,7 @@ button.synced { background: none; padding: 8px 0; min-height: 36px; }
 /* switch */
 .switch { appearance: none; -webkit-appearance: none; flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--line); position: relative; cursor: pointer; transition: background-color var(--t) var(--ease); margin: 0; }
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform var(--t) var(--ease); }
-.switch:checked { background: var(--fg); }
+.switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(18px); }
 
 /* rows that open */
@@ -667,3 +670,13 @@ button.synced { background: none; padding: 8px 0; min-height: 36px; }
 
 /* ---------- Desk view: the desk card full screen ---------- */
 .desk-view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: default; }
+
+/* ---------- button colour picker ---------- */
+.accents { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-start; padding-top: 4px; }
+.accent-dot { position: relative; width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 12%, transparent); }
+.accent-dot.ink { background: var(--fg); }
+.accent-dot.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+.accent-dot.custom { background: conic-gradient(#c0342a, #b8860b, #3d7d4d, #22808c, #33558c, #7d4277, #c0342a); overflow: hidden; }
+.accent-dot.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.srow.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.srow.stack .srow-r { justify-content: flex-start; }

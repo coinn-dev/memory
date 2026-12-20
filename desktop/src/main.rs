@@ -43,7 +43,8 @@ fn fonts() -> FontDefinitions {
 }
 
 /// The app's look; `contrast` = stronger greys and lines (Settings → Appearance → High contrast).
-pub fn style(ctx: &egui::Context, contrast: bool) {
+/// `accent`: the chosen button colour (selected chips, highlights, the main buttons); None = ink.
+pub fn style(ctx: &egui::Context, contrast: bool, accent: Option<Color32>) {
     for theme in [Theme::Light, Theme::Dark] {
         let dark = theme == Theme::Dark;
         let (bg, fg, mute, line, soft) = if dark {
@@ -71,6 +72,12 @@ pub fn style(ctx: &egui::Context, contrast: bool) {
         v.popup_shadow = egui::Shadow::NONE;
         v.selection.bg_fill = if dark { Color32::from_rgb(70, 70, 70) } else { Color32::from_rgb(210, 210, 210) };
         v.selection.stroke = egui::Stroke::new(1.0, fg);
+        if let Some(a) = accent {
+            // text on it: white on dark colours, near-black on light ones
+            let lum = 0.2126 * a.r() as f32 + 0.7152 * a.g() as f32 + 0.0722 * a.b() as f32;
+            v.selection.bg_fill = a;
+            v.selection.stroke = egui::Stroke::new(1.0, if lum > 150.0 { Color32::from_rgb(17, 17, 17) } else { Color32::WHITE });
+        }
         v.text_cursor.stroke = egui::Stroke::new(1.5, fg);
         let w = &mut v.widgets;
         w.noninteractive.bg_stroke = egui::Stroke::new(1.0, line);
@@ -163,7 +170,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             cc.egui_ctx.set_fonts(fonts());
-            style(&cc.egui_ctx, false);
+            style(&cc.egui_ctx, false, None);
             let mut app = app::MemoryApp::new(&cc.egui_ctx);
             app.open_from_args(&std::env::args().collect::<Vec<_>>());
             Ok(Box::new(app))

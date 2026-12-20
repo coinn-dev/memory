@@ -1,6 +1,6 @@
 import { setPin } from '../lock';
 import { useEffect, useState } from 'preact/hooks';
-import { setSettings, useSettings, type Settings } from '../settings';
+import { ACCENTS, setSettings, useSettings, type Settings } from '../settings';
 import { listModels } from '../gemini';
 import { backups, googleSignIn, googleSignOut, restore, syncNow, syncOn } from '../sync';
 import { merge, raw } from '../store';
@@ -272,6 +272,25 @@ export function SettingsView() {
                 {['Normal', 'Large', 'Larger'][i]}
               </button>
             ))}
+          </div>
+        </Row>
+        <Row stack label="Button colour" sub={(ACCENTS.find(([, c]) => c === s.accent)?.[0] ?? 'Your own colour') + ' · main buttons, switches and today in the calendar'}>
+          <div class="accents" role="radiogroup" aria-label="Button colour">
+            {ACCENTS.map(([name, c]) => (
+              <button
+                key={name}
+                role="radio"
+                aria-checked={s.accent === c}
+                aria-label={name}
+                title={name}
+                class={'accent-dot' + (s.accent === c ? ' on' : '') + (c ? '' : ' ink')}
+                style={c ? { background: c } : undefined}
+                onClick={() => setSettings({ accent: c })}
+              />
+            ))}
+            <label class={'accent-dot custom' + (s.accent && !ACCENTS.some(([, c]) => c === s.accent) ? ' on' : '')} title="Pick any colour" style={s.accent && !ACCENTS.some(([, c]) => c === s.accent) ? { background: s.accent } : undefined}>
+              <input type="color" aria-label="Pick any colour" value={s.accent || '#c0342a'} onChange={(e) => setSettings({ accent: (e.target as HTMLInputElement).value.toLowerCase() })} />
+            </label>
           </div>
         </Row>
         <label class="srow tap">

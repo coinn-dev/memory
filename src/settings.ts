@@ -38,6 +38,8 @@ export interface Settings {
   keyAsked: boolean;
   /** Chromebook: the screen the wallpaper is made for ('' = all). */
   wallScreen: string;
+  /** The button colour, as #rrggbb ('' = ink, the default). Syncs to your other devices. */
+  accent: string;
 }
 
 const KEY = 'memory.settings';
@@ -65,6 +67,7 @@ const defaults: Settings = {
   wallpaper: false,
   keyAsked: false,
   wallScreen: '',
+  accent: '',
 };
 
 let s: Settings = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
@@ -76,11 +79,11 @@ export const settings = () => s;
 
 export function setSettings(patch: Partial<Settings>) {
   // Synced preferences (Gemini key + model, theme): note when they changed so the newest wins everywhere.
-  if (('geminiKey' in patch || 'model' in patch || 'theme' in patch || 'calStyle' in patch) && !('aiAt' in patch)) patch = { ...patch, aiAt: Date.now() };
+  if (('geminiKey' in patch || 'model' in patch || 'theme' in patch || 'calStyle' in patch || 'accent' in patch) && !('aiAt' in patch)) patch = { ...patch, aiAt: Date.now() };
   s = { ...s, ...patch };
   localStorage.setItem(KEY, JSON.stringify(s));
   subs.forEach((f) => f());
-  if ('theme' in patch || 'textSize' in patch || 'contrast' in patch) applyTheme();
+  if ('theme' in patch || 'textSize' in patch || 'contrast' in patch || 'accent' in patch) applyTheme();
 }
 
 export function applyTheme() {
@@ -89,7 +92,34 @@ export function applyTheme() {
   r.dataset.contrast = s.contrast ? 'high' : '';
   // zoom scales text and tap targets together, so nothing gets cramped
   (r.style as any).zoom = s.textSize && s.textSize !== 1 ? String(s.textSize) : '';
+  const a = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : '';
+  if (a) {
+    r.style.setProperty('--accent', a);
+    r.style.setProperty('--on-accent', onAccent(a));
+  } else {
+    r.style.removeProperty('--accent');
+    r.style.removeProperty('--on-accent');
+  }
 }
+
+/** Text on the button colour: white on dark colours, near-black on light ones. */
+export function onAccent(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.36 ? '#111111' : '#ffffff';
+}
+
+/** Ready-made button colours: [name, colour]. The first is ink (no colour). */
+export const ACCENTS: [string, string][] = [
+  ['Ink', ''],
+  ['Red', '#c0342a'],
+  ['Indigo', '#33558c'],
+  ['Teal', '#22808c'],
+  ['Green', '#3d7d4d'],
+  ['Gold', '#b8860b'],
+  ['Plum', '#7d4277'],
+];
 
 /** Called whenever a setting changes. */
 export const subscribeSettings = (f: () => void) => (subs.add(f), () => void subs.delete(f));

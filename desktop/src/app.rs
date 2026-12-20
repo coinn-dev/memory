@@ -422,7 +422,7 @@ impl MemoryApp {
     }
 
     fn apply_theme(&self) {
-        crate::style(&self.ctx, self.settings.contrast);
+        crate::style(&self.ctx, self.settings.contrast, self.settings.accent_color());
         let z = self.settings.text_size;
         self.ctx.set_zoom_factor(if (0.8..=2.0).contains(&z) { z } else { 1.0 });
         self.ctx.set_theme(match self.settings.theme {
@@ -1331,6 +1331,32 @@ impl MemoryApp {
                     }
                 }
             });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Button colour").color(weak(ui)));
+                for (name, hex) in [("Ink", ""), ("Red", "#c0342a"), ("Indigo", "#33558c"), ("Teal", "#22808c"), ("Green", "#3d7d4d"), ("Gold", "#b8860b"), ("Plum", "#7d4277")] {
+                    let on = self.settings.accent.eq_ignore_ascii_case(hex);
+                    let fill = if hex.is_empty() { ui.visuals().strong_text_color() } else { Settings { accent: hex.into(), ..Default::default() }.accent_color().unwrap_or_default() };
+                    let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+                    ui.painter().circle_filled(r.center(), 10.0, fill);
+                    if on {
+                        ui.painter().circle_stroke(r.center(), 12.0, egui::Stroke::new(1.5, ui.visuals().strong_text_color()));
+                    }
+                    if resp.on_hover_text(name).clicked() {
+                        self.settings.accent = hex.into();
+                        self.settings.ai_at = now_ms(); // synced preference
+                        self.apply_theme();
+                        changed = true;
+                    }
+                }
+                // any colour
+                let mut c = self.settings.accent_color().unwrap_or(egui::Color32::from_rgb(192, 52, 42));
+                if egui::color_picker::color_edit_button_srgba(ui, &mut c, egui::color_picker::Alpha::Opaque).on_hover_text("Pick any colour").changed() {
+                    self.settings.accent = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+                    self.settings.ai_at = now_ms();
+                    self.apply_theme();
+                    changed = true;
+                }
+            });
             if ui.checkbox(&mut self.settings.contrast, "High contrast").changed() {
                 self.apply_theme();
                 changed = true;
@@ -1389,7 +1415,7 @@ impl MemoryApp {
                 ui.add_space(6.0);
                 let signing = self.google_rx.is_some();
                 let label = RichText::new(if signing { "Finish signing in in your browser…" } else { "Sign in with Google" }).color(ui.visuals().panel_fill);
-                if ui.add_enabled(!signing, Button::new(label).fill(ui.visuals().strong_text_color()).corner_radius(999.0).min_size(vec2(0.0, 34.0))).clicked() {
+                if ui.add_enabled(!signing, Button::new(label).fill(self.settings.accent_color().unwrap_or(ui.visuals().strong_text_color())).corner_radius(999.0).min_size(vec2(0.0, 34.0))).clicked() {
                     let (tx, rx) = channel();
                     self.google_rx = Some(rx);
                     self.google_msg.clear();
@@ -1940,7 +1966,11 @@ impl MemoryApp {
                         }
                         to_fetch.extend(changed.iter().filter_map(|id| self.cal.get(id).cloned()));
                     }
-                    SyncEvent::Ai { key, model, theme, week_start, cal_style, at } => {
+                    SyncEvent::Ai { key, model, theme, week_start, cal_style, accent, at } => {
+                        if let Some(a) = accent {
+                            self.settings.accent = a;
+                            self.apply_theme();
+                        }
                         if let Some(c) = cal_style {
                             crate::tradition::set(&c);
                             self.settings.cal_style = c;

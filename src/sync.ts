@@ -124,10 +124,10 @@ async function driveRound() {
   const mine = s.aiAt || (s.geminiKey ? 1 : 0); // a key set before sync existed still counts
   if ((rs.at ?? 0) > mine) {
     const t = ['system', 'light', 'dark'].includes(rs.theme) ? rs.theme : s.theme;
-    setSettings({ geminiKey: rs.geminiKey ?? '', model: rs.model || s.model, theme: t, ...(typeof rs.calStyle === 'string' && { calStyle: rs.calStyle }), aiAt: rs.at });
+    setSettings({ geminiKey: rs.geminiKey ?? '', model: rs.model || s.model, theme: t, ...(typeof rs.calStyle === 'string' && { calStyle: rs.calStyle }), ...(typeof rs.accent === 'string' && { accent: rs.accent }), aiAt: rs.at });
     if (rs.weekStart === 0 || rs.weekStart === 1) setCalPrefs({ weekStart: rs.weekStart }, true);
   } else if (mine > (rs.at ?? 0) || st.files.length > 1)
-    await writeOne(SET_FILE, st.files, JSON.stringify({ v: 1, at: mine, geminiKey: s.geminiKey, model: s.model, theme: s.theme, weekStart: calPrefs().weekStart, calStyle: s.calStyle }));
+    await writeOne(SET_FILE, st.files, JSON.stringify({ v: 1, at: mine, geminiKey: s.geminiKey, model: s.model, theme: s.theme, weekStart: calPrefs().weekStart, calStyle: s.calStyle, accent: s.accent }));
 
   await dailyBackup();
 }

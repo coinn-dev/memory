@@ -30,7 +30,7 @@ pub enum SyncEvent {
     RemoteCal(Vec<Source>),
     /// The Gemini key/model from another device (newer than ours).
     /// Preferences from another device: Gemini key + model, theme ("system"/"light"/"dark"), week start.
-    Ai { key: String, model: String, theme: Option<String>, week_start: Option<u32>, cal_style: Option<String>, at: i64 },
+    Ai { key: String, model: String, theme: Option<String>, week_start: Option<u32>, cal_style: Option<String>, accent: Option<String>, at: i64 },
     Gist(String),
     BackedUp(String),
     /// Finished. `started` becomes the new last-sync time.
@@ -52,6 +52,7 @@ pub struct Job {
     pub theme: String,
     pub week_start: u32,
     pub cal_style: String,
+    pub accent: String,
     pub backup_day: String,
 }
 
@@ -272,9 +273,10 @@ fn drive_round(job: &Job, local: &mut Vec<Note>, local_cal: &mut Vec<Source>, tx
         let theme = rs["theme"].as_str().filter(|t| ["system", "light", "dark"].contains(t)).map(String::from);
         let week_start = rs["weekStart"].as_u64().filter(|w| *w <= 1).map(|w| w as u32);
         let cal_style = rs["calStyle"].as_str().map(String::from);
-        let _ = tx.send(SyncEvent::Ai { key: rs["geminiKey"].as_str().unwrap_or_default().into(), model, theme, week_start, cal_style, at: theirs });
+        let accent = rs["accent"].as_str().map(String::from);
+        let _ = tx.send(SyncEvent::Ai { key: rs["geminiKey"].as_str().unwrap_or_default().into(), model, theme, week_start, cal_style, accent, at: theirs });
     } else if mine > theirs || sfiles.len() > 1 {
-        write_one(&d, SET_FILE, &sfiles, &json!({ "v": 1, "at": mine, "geminiKey": job.gemini_key, "model": job.model, "theme": job.theme, "weekStart": job.week_start, "calStyle": job.cal_style }).to_string())?;
+        write_one(&d, SET_FILE, &sfiles, &json!({ "v": 1, "at": mine, "geminiKey": job.gemini_key, "model": job.model, "theme": job.theme, "weekStart": job.week_start, "calStyle": job.cal_style, "accent": job.accent }).to_string())?;
     }
 
     // one snapshot a day, last 30 kept

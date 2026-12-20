@@ -37,6 +37,8 @@ pub struct Settings {
     pub contrast: bool,
     /// Calendar style on the desk card and wallpaper (see tradition.rs), synced with the phone.
     pub cal_style: String,
+    /// The button colour as #rrggbb ('' = ink), synced with the phone.
+    pub accent: String,
 }
 
 impl Default for Settings {
@@ -58,6 +60,7 @@ impl Default for Settings {
             text_size: 1.0,
             contrast: false,
             cal_style: "east".into(),
+            accent: String::new(),
         }
     }
 }
@@ -93,8 +96,18 @@ impl Settings {
             .into(),
             week_start: self.week_start,
             cal_style: self.cal_style.clone(),
+            accent: self.accent.clone(),
             backup_day: self.backup_day.clone(),
         }
+    }
+    /// The button colour, if one is chosen.
+    pub fn accent_color(&self) -> Option<eframe::egui::Color32> {
+        let h = self.accent.strip_prefix('#')?;
+        if h.len() != 6 {
+            return None;
+        }
+        let v = u32::from_str_radix(h, 16).ok()?;
+        Some(eframe::egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
     }
     pub fn load() -> Self {
         std::fs::read(data_dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()

@@ -25,7 +25,7 @@ fn harness_sized(size: egui::Vec2) -> (Harness<'static, MemoryApp>, std::path::P
     let h = b
         .with_context_setup(|ctx| {
             ctx.set_fonts(crate::fonts());
-            crate::style(ctx, false);
+            crate::style(ctx, false, None);
         })
         .build_ui_state(
             |ui, app: &mut MemoryApp| {
@@ -198,6 +198,8 @@ fn ui_end_to_end() {
     assert_eq!(h.state().settings.theme, ThemeChoice::Dark);
 
     // Pasting into the (password) API key field.
+    h.get_all_by_role(Role::PasswordInput).next().unwrap().scroll_to_me();
+    step(&mut h);
     h.get_all_by_role(Role::PasswordInput).next().unwrap().click();
     step(&mut h);
     h.event(egui::Event::Paste("AIzaPASTED".into()));
