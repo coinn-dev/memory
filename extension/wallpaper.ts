@@ -333,3 +333,55 @@ export function drawWallpaper(w: Wall, now: number, safe?: { x: number; y: numbe
   }
   return cv;
 }
+
+/**
+ * The screens: the picture is made for the biggest one, and the card goes where every screen shows it.
+ * ChromeOS shows one wallpaper on all screens (laptop and external monitors), filling each one.
+ */
+async function screens(c: any, wall: Wall) {
+  try {
+    const ds: any[] = await c.system.display.getInfo();
+    const on = ds.filter((d: any) => d.isEnabled !== false);
+    if (on.length) {
+      // real pixels from the screen's current mode (bounds are in scaled units)
+      const px = on.filter((d: any) => !wall.screen || d.id === wall.screen || !on.some((x: any) => x.id === wall.screen)).map((d: any) => {
+        const m = d.modes?.find((x: any) => x.isSelected);
+        const w = m?.widthInNativePixels || Math.round(d.bounds.width * (m?.deviceScaleFactor || 1));
+        const h = m?.heightInNativePixels || Math.round(d.bounds.height * (m?.deviceScaleFactor || 1));
+        const rotated = d.rotation === 90 || d.rotation === 270;
+        return { w: rotated ? h : w, h: rotated ? w : h, s: Math.max(1, w / Math.max(1, d.bounds.width)) };
+      });
+      const big = px.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
+      // the narrowest and the flattest shapes decide what's cropped away
+      const minAspect = Math.min(...px.map((p) => p.w / p.h));
+      const maxAspect = Math.max(...px.map((p) => p.w / p.h));
+      const W = big.w, H = big.h, a = W / H;
+      let safe = { x: 0, y: 0, w: W, h: H };
+      if (minAspect < a) safe = { ...safe, w: Math.round(H * minAspect), x: Math.round((W - H * minAspect) / 2) };
+      if (maxAspect > a) safe = { ...safe, h: Math.round(W / maxAspect), y: Math.round((H - W / maxAspect) / 2) };
+      return { W, H, dpr: big.s, safe, count: on.length };
+    }
+  } catch {
+    /* not on ChromeOS */
+  }
+  return { W: wall.W, H: wall.H, dpr: wall.dpr, safe: undefined, count: 1 };
+}
+
+/** Draws the wallpaper and hands it to ChromeOS (`c` is the chrome object of the worker or the window). */
+export async function applyWallpaper(c: any, force = false) {
+  const store = c.storage.local;
+  const { wall, wallKey } = (await store.get(['wall', 'wallKey'])) as { wall?: Wall; wallKey?: string };
+  if (!wall?.on) return;
+  const now = Date.now();
+  const sc = await screens(c, wall);
+  const key = [new Date(now).toDateString(), JSON.stringify(wall.entries), JSON.stringify(wall.marks), wall.style, wall.weekStart, sc.W, sc.H, JSON.stringify(sc.safe), wall.dark, wall.set].join('|');
+  if (!force && key === wallKey) return;
+  try {
+    const cv = drawWallpaper({ ...wall, W: sc.W, H: sc.H, dpr: sc.dpr }, now, sc.safe);
+    const blob = await cv.convertToBlob({ type: 'image/png' });
+    await c.wallpaper.setWallpaper({ data: await blob.arrayBuffer(), layout: 'CENTER_CROPPED', filename: 'memory-wallpaper.png' });
+    await store.set({ wallKey: key, wallStatus: { ok: true, at: now, screens: sc.count, size: `${sc.W}×${sc.H}` } });
+  } catch (e) {
+    await store.set({ wallStatus: { ok: false, at: now, err: String((e as Error)?.message ?? e) } });
+  }
+}

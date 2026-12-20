@@ -120,6 +120,23 @@ export function startWidget() {
     subscribeCal(soon);
     subscribeSettings(soon);
     soon();
+    // When ChromeOS only lets the window (not the background) change the wallpaper, do it from here.
+    import('./chrome').then(({ watchExt }) =>
+      watchExt<any>('wallStatus', async (st) => {
+        if (!st?.page || !settings().wallpaper) return;
+        const c = (globalThis as any).chrome;
+        if (c.wallpaper?.setWallpaper) return (await import('../extension/wallpaper')).applyWallpaper(c, true);
+        const granted = await c.permissions?.contains?.({ permissions: ['wallpaper'] }).catch(() => undefined);
+        const os = (navigator.userAgent.match(/CrOS [^)]*/) ?? ['not ChromeOS'])[0];
+        await c.storage.local.set({
+          wallStatus: {
+            ok: false,
+            at: Date.now(),
+            err: granted === false ? `Memory wasn't given the wallpaper permission. Press Reload on chrome://extensions (${os})` : `this Chromebook doesn't let apps change the wallpaper. If a school or work manages it, its admin may have locked the wallpaper (${os})`,
+          },
+        });
+      }),
+    );
     return;
   }
   if (!native) return;
