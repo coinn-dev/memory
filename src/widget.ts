@@ -90,7 +90,7 @@ async function pull() {
  * Chromebook: what the wallpaper shows, for the extension's background worker, which draws it and
  * keeps it current (at midnight too) while Memory's window is closed.
  */
-async function pushWall() {
+async function pushWall(set = false) {
   const s = snapshot();
   const now = Date.now();
   const dpr = devicePixelRatio || 1;
@@ -107,6 +107,8 @@ async function pushWall() {
       dpr,
       dark: matchMedia('(prefers-color-scheme: dark)').matches,
       at: now,
+      screen: settings().wallScreen || undefined,
+      ...(set ? { set: now } : { set: (await (await import('./chrome')).extGet<any>('wall', {}))?.set }),
     },
   });
 }
@@ -133,7 +135,7 @@ export function startWidget() {
 
 /** The desk card as the wallpaper (Chromebooks and tablets), kept up to date by the app's native side. */
 export async function setWallpaper(on: boolean) {
-  if (chromeExt) return pushWall();
+  if (chromeExt) return pushWall(true);
   const b = await bridge();
   if (!b) return;
   await b.x.setWallpaper({ on });

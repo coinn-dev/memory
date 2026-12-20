@@ -34,6 +34,10 @@ export interface Settings {
   notifyEvents: boolean;
   /** Android: the desk card as the wallpaper. */
   wallpaper: boolean;
+  /** The first-start Gemini key question was answered (or put off). */
+  keyAsked: boolean;
+  /** Chromebook: the screen the wallpaper is made for ('' = all). */
+  wallScreen: string;
 }
 
 const KEY = 'memory.settings';
@@ -59,6 +63,8 @@ const defaults: Settings = {
   morningBrief: true,
   notifyEvents: true,
   wallpaper: false,
+  keyAsked: false,
+  wallScreen: '',
 };
 
 let s: Settings = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };

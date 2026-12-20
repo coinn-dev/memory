@@ -26,6 +26,10 @@ export interface Wall {
   dpr: number;
   dark: boolean;
   at: number;
+  /** Set when the wallpaper is switched on, so it's applied again. */
+  set?: number;
+  /** The screen to fit (its display id), or all of them. */
+  screen?: string;
 }
 
 type Ctx = OffscreenCanvasRenderingContext2D;
@@ -155,8 +159,13 @@ export function upcoming(w: Wall, now: number): WallEntry[] {
     .slice(0, 8);
 }
 
-export function drawWallpaper(w: Wall, now: number): OffscreenCanvas {
+/**
+ * `safe`: the part of the picture every screen shows. ChromeOS fills each screen with the same picture,
+ * cropping its sides or top on screens of another shape, so the card stays inside the part they share.
+ */
+export function drawWallpaper(w: Wall, now: number, safe?: { x: number; y: number; w: number; h: number }): OffscreenCanvas {
   const W = Math.max(640, w.W), H = Math.max(400, w.H);
+  const S = safe ?? { x: 0, y: 0, w: W, h: H };
   const cv = new OffscreenCanvas(W, H);
   const g = cv.getContext('2d')!;
   const k = w.dark ? DARK : LIGHT;
@@ -166,13 +175,13 @@ export function drawWallpaper(w: Wall, now: number): OffscreenCanvas {
   g.fillRect(0, 0, W, H);
 
   const next = upcoming(w, now);
-  let dp = Math.max(1, Math.min(w.dpr || 1, H / 560));
+  let dp = Math.max(1, Math.min(w.dpr || 1, S.h / 560));
   const margin = 32 * dp;
-  let cw = Math.min(340 * dp, W * (W > H ? 0.3 : 0.84));
+  let cw = Math.min(340 * dp, S.w * (S.w > S.h ? 0.3 : 0.84));
   let dayH = cw * 0.92, monthH = cw * 0.86, row = 30 * dp;
   let listH = 44 * dp + Math.max(1, next.length) * row;
   const gap = 14 * dp;
-  const avail = H - 2 * margin - 48 * dp; // the shelf
+  const avail = S.h - 2 * margin - 48 * dp; // the shelf
   const total = dayH + monthH + listH + 2 * gap;
   if (total > avail) {
     const f = avail / total;
@@ -183,8 +192,8 @@ export function drawWallpaper(w: Wall, now: number): OffscreenCanvas {
     listH *= f;
     dp *= f;
   }
-  const x = W > H ? W - margin - cw : (W - cw) / 2;
-  let y = margin;
+  const x = S.w > S.h ? S.x + S.w - margin - cw : S.x + (S.w - cw) / 2;
+  let y = S.y + margin;
   const r = 14 * dp;
   const card = (h: number) => {
     g.fillStyle = 'rgba(0,0,0,0.13)';

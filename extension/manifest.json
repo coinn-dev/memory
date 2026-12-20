@@ -7,7 +7,7 @@
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_title": "Open Memory", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage", "unlimitedStorage", "alarms", "notifications", "identity", "wallpaper"],
+  "permissions": ["storage", "unlimitedStorage", "alarms", "notifications", "identity", "wallpaper", "system.display"],
   "host_permissions": ["<all_urls>"],
   "commands": { "open": { "suggested_key": { "default": "Ctrl+Shift+M" }, "description": "Open Memory" } },
   "oauth2": { "client_id": "1004837107413-poeerj9b5q33qaf67uq4h7prdgvul60t.apps.googleusercontent.com", "scopes": ["https://www.googleapis.com/auth/drive.appdata"] },

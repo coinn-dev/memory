@@ -11,7 +11,7 @@ import { Calendar } from './views/Calendar';
 import { Ramble } from './views/Ramble';
 import { UpdateBar } from './views/UpdateBar';
 import { Toast } from './views/Toast';
-import { Tour } from './views/Tour';
+import { KeyAsk, Tour } from './views/Tour';
 import { Lock } from './views/Lock';
 import { isLocked, onLock } from './lock';
 import { useSettings } from './settings';
@@ -86,7 +86,7 @@ export function App() {
       </main>
       <UpdateBar />
       <Toast />
-      {loaded && !s.toured && <Tour />}
+      {loaded && !s.geminiKey && !s.keyAsked ? <KeyAsk /> : loaded && !s.toured && <Tour />}
     </div>
   );
 }

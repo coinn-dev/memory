@@ -45,6 +45,24 @@ export const extAuth = {
   },
 };
 
+/** Follows a value the background keeps (e.g. how setting the wallpaper went). */
+export function watchExt<T>(key: string, f: (v: T | undefined) => void) {
+  if (!chromeExt) return () => {};
+  extGet<T | undefined>(key, undefined).then(f);
+  const l = (ch: any, area: string) => area === 'local' && ch[key] && f(ch[key].newValue);
+  c.storage.onChanged.addListener(l);
+  return () => c.storage.onChanged.removeListener(l);
+}
+
+/** The connected screens, for picking where the wallpaper fits best. */
+export async function extScreens(): Promise<{ id: string; name: string }[]> {
+  if (!chromeExt || !c.system?.display) return [];
+  const ds = await c.system.display.getInfo();
+  return ds
+    .filter((d: any) => d.isEnabled !== false)
+    .map((d: any, i: number) => ({ id: d.id, name: `${d.isInternal ? 'Laptop screen' : d.name || `Screen ${i + 1}`} (${d.bounds.width}×${d.bounds.height})` }));
+}
+
 /** The background asks Memory's open window to show a note (a reminder was clicked). */
 export function startExt() {
   if (!chromeExt) return;

@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { watchExt } from '../chrome';
 import { addSource, cacheOf, calPrefs, hlOf, HLS, liveSources, putSource, refresh, removeSource, setCalPrefs, useCalendar, type CalSource, type SourceKind } from '../cal';
 import { Icon } from '../icons';
 import { ago } from '../time';
@@ -23,6 +24,20 @@ export function CalendarSettings() {
   const [f, setF] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [wallMsg, setWallMsg] = useState('');
+  const [screens, setScreens] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => void (chromeExt && import('../chrome').then(({ extScreens }) => extScreens().then(setScreens))), [st.wallpaper]);
+  useEffect(
+    () =>
+      chromeExt
+        ? (watchExt<any>('wallStatus', (w) =>
+            setWallMsg(
+              !w ? '' : w.ok ? `On your wallpaper since ${new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${w.screens > 1 ? ` · ${w.screens} screens` : ''}` : "ChromeOS didn't take the wallpaper: " + w.err,
+            ),
+          ) as () => void)
+        : undefined,
+    [],
+  );
   const list = liveSources().sort((a, b) => a.name.localeCompare(b.name));
   const set = (k: string) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
 
@@ -184,7 +199,7 @@ export function CalendarSettings() {
         <label class="srow tap">
           <div class="srow-l">
             <div class="srow-t">Wallpaper</div>
-            <div class="srow-s">Today, the month and what's coming up on your wallpaper, like on the PC. Best on a Chromebook or tablet</div>
+            <div class="srow-s">{(st.wallpaper && wallMsg) || "Today, the month and what's coming up on your wallpaper, like on the PC. Best on a Chromebook or tablet"}</div>
           </div>
           <input
             class="switch"
@@ -203,6 +218,26 @@ export function CalendarSettings() {
             }}
           />
         </label>
+      )}
+
+      {chromeExt && st.wallpaper && screens.length > 1 && (
+        <Row label="Fit the wallpaper to" sub="ChromeOS shows one wallpaper on every screen. The one you pick gets it uncropped">
+          <select
+            value={st.wallScreen}
+            aria-label="Fit the wallpaper to"
+            onChange={async (e) => {
+              setSettings({ wallScreen: (e.target as HTMLSelectElement).value });
+              await (await import('../widget')).setWallpaper(true);
+            }}
+          >
+            <option value="">All screens</option>
+            {screens.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </Row>
       )}
 
       <More label="Calendar style" sub={(CAL_STYLES.find(([id]) => id === st.calStyle) ?? CAL_STYLES[0])[1] + ' · on the widget and the PC desk card'}>
