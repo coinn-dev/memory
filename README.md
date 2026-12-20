@@ -45,7 +45,19 @@ Memory opens in its own window. Sign in with **Settings → Sync → Google** (i
 - **Reminders** pop up even when Memory's window is closed, with **Done** and **In 1 hour** on them.
 - **Keyboard:** Ctrl+N new note, Ctrl+K or Ctrl+F search, Ctrl+1–5 switch tabs, Esc closes a note.
 
-**Updates:** Memory tells you when there's a new version. Download the new zip, drag its **Memory** folder over the old one (replace), then press the **Reload** arrow on Memory in chrome://extensions. Don't remove Memory there: that would delete the notes kept on this Chromebook (they're safe in Google Drive if you've signed in).
+### Update on Chromebook
+
+Memory checks for new versions by itself and shows a bar (**Memory 1.x is out → Download**) when one is ready. You can also check any time in **Settings → About → Check**.
+
+1. Press **Download** (or get **[Memory-chromebook.zip](https://github.com/coinn-dev/memory/releases/latest/download/Memory-chromebook.zip)**).
+2. In the **Files** app, open the zip and drag its **Memory** folder into **My files**, onto your old Memory folder. Choose **Replace**.
+3. Go to **chrome://extensions** and press the **Reload** arrow (↻) on Memory.
+
+Memory restarts on the new version with all your notes and settings. Check **Settings → About** to see the version number.
+
+**Don't press Remove** on Memory in chrome://extensions: that deletes the notes stored on this Chromebook (they're safe in Google Drive if you've signed in, and come back when you sign in again).
+
+If Memory doesn't start after updating, press **Reload** once more. If it still won't, download the zip again and repeat step 2.
 
 <details>
 <summary>Prefer the Android app on a Chromebook?</summary>
