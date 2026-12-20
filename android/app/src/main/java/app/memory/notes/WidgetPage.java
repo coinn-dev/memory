@@ -192,6 +192,10 @@ final class WidgetPage {
 
     /** The day page. */
     static Bitmap day(Context c, int W, int H, long now, float dp) {
+        return day(c, W, H, now, dp, "east");
+    }
+
+    static Bitmap day(Context c, int W, int H, long now, float dp, String style) {
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
         int sheet = col(c, R.color.w_sheet), ink = col(c, R.color.w_ink), mute = col(c, R.color.w_mute), line = col(c, R.color.w_line);
@@ -201,6 +205,11 @@ final class WidgetPage {
         int year = k.get(Calendar.YEAR), mon = k.get(Calendar.MONTH), dom = k.get(Calendar.DAY_OF_MONTH), dow = k.get(Calendar.DAY_OF_WEEK) - 1;
         boolean compact = H < 190 * dp;
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Tradition tr = Tradition.of(style, k, red, redDark, onRed, indigo);
+        boolean east = "east".equals(tr.id);
+        red = tr.band; // the band and seal colour of this tradition
+        redDark = tr.bandDark;
+        onRed = tr.onBand;
 
         // the pad of paper, the binding with two rivets, and the torn stub of yesterday's page
         float r = 6 * dp;
@@ -238,6 +247,23 @@ final class WidgetPage {
             else cv.drawRoundRect(new RectF(0, 0, W, band), r, r, gp);
         } catch (Throwable ignored) {
         }
+        if (tr.pattern) starPattern(cv, bind > 0 ? pad * 0.35f : 0, y0, bind > 0 ? W - pad * 0.35f : W, y0 + band, band * 0.32f, onRed);
+        if (!east) {
+            Paint t1 = text(band * 0.40f, onRed, true, true, Paint.Align.LEFT);
+            fit(t1, tr.title, W * 0.55f);
+            cv.drawText(tr.title, pad, y0 + band * 0.52f, t1);
+            Paint t2 = text(band * 0.15f, onRed, true, false, Paint.Align.LEFT);
+            t2.setAlpha(215);
+            fit(t2, tr.sub, W * 0.58f);
+            cv.drawText(tr.sub, pad, y0 + band * 0.82f, t2);
+            Paint r1 = text(band * 0.17f, onRed, true, false, Paint.Align.RIGHT);
+            fit(r1, tr.right, W * 0.36f);
+            cv.drawText(tr.right, W - pad, y0 + band * 0.42f, r1);
+            r1.setTextSize(band * 0.13f);
+            r1.setAlpha(215);
+            fit(r1, tr.rightSub, W * 0.36f);
+            cv.drawText(tr.rightSub, W - pad, y0 + band * 0.78f, r1);
+        } else {
         Paint mon1 = text(band * 0.44f, onRed, true, true, Paint.Align.LEFT);
         cv.drawText(JP_MONTH[mon], pad, y0 + band * 0.52f, mon1);
         Paint small = text(band * 0.15f, onRed, true, false, Paint.Align.LEFT);
@@ -249,6 +275,7 @@ final class WidgetPage {
         right.setTextSize(band * 0.14f);
         right.setAlpha(215);
         cv.drawText(STEM[(year - 4) % 10] + BRANCH[(year - 4) % 12] + " · " + ANIMAL[(year - 4) % 12] + "年", W - pad, y0 + band * 0.78f, right);
+        }
 
         // bottom: 農曆 line and the seal
         String[] lu = lunar(now);
@@ -263,6 +290,16 @@ final class WidgetPage {
             cv.drawLine(pad, by + 3 * dp, W - pad, by + 3 * dp, lp);
             float seal = bottom * 0.62f;
             float sx = W - pad - seal, sy = by + (bottom - seal) / 2 + 1.5f * dp;
+            if (!east) {
+                if (!tr.seal.isEmpty()) drawSeal(cv, tr.seal, sx, sy, seal, red, onRed);
+                float lw = W - pad * 2 - (tr.seal.isEmpty() ? 0 : seal + pad * 0.5f);
+                Paint l1 = text(bottom * 0.27f, ink, true, false, Paint.Align.LEFT);
+                fit(l1, tr.line1, lw);
+                cv.drawText(tr.line1, pad, by + bottom * 0.48f, l1);
+                Paint l2 = text(bottom * 0.2f, mute, true, false, Paint.Align.LEFT);
+                fit(l2, tr.line2, lw);
+                cv.drawText(tr.line2, pad, by + bottom * 0.8f, l2);
+            } else {
             fill.setColor(red);
             cv.drawRoundRect(new RectF(sx, sy, sx + seal, sy + seal), seal * 0.12f, seal * 0.12f, fill);
             Paint sp = text(seal * 0.34f, onRed, true, true, Paint.Align.CENTER);
@@ -276,6 +313,7 @@ final class WidgetPage {
                 Paint l2 = text(bottom * 0.2f, mute, true, false, Paint.Align.LEFT);
                 cv.drawText(term[0] + "  " + term[1] + "月" + term[2] + "日", pad, by + bottom * 0.8f, l2);
             }
+            }
         }
 
         // the big date, weekday and the date in English
@@ -286,33 +324,49 @@ final class WidgetPage {
         boolean showEn = !compact && mid > 120 * dp;
         float block = num * 0.74f + wk * 1.9f + (showEn ? en * 1.9f : 0);
         float yy = top + (mid - block) / 2 + num * 0.74f;
-        Paint np = text(num, dow == 0 ? red : dow == 6 ? indigo : ink, true, true, Paint.Align.CENTER);
+        int numCol = east ? (dow == 0 ? red : dow == 6 ? indigo : ink) : (dow == tr.holyDow ? tr.holy : ink);
+        Paint np = text(num, numCol, true, true, Paint.Align.CENTER);
         cv.drawText(String.valueOf(dom), W / 2f, yy, np);
         yy += wk * 1.75f;
         Paint wp = text(wk, ink, true, false, Paint.Align.LEFT);
-        String a = JP_DOW[dow] + "曜日", z = "星期" + ZH_DOW[dow];
+        String a = east ? JP_DOW[dow] + "曜日" : tr.dayA, z = east ? "星期" + ZH_DOW[dow] : tr.dayB;
+        if (!east) fit(wp, a + "   " + z, W - pad * 2);
         float gap = wk * 1.1f, wa = wp.measureText(a), wz = wp.measureText(z);
-        float x0 = W / 2f - (wa + gap * 2 + wz) / 2;
+        wa = wp.measureText(a);
+        wz = z.isEmpty() ? 0 : wp.measureText(z);
+        float x0 = W / 2f - (z.isEmpty() ? wa : wa + gap * 2 + wz) / 2;
         cv.drawText(a, x0, yy, wp);
-        fill.setColor(red);
-        cv.drawCircle(x0 + wa + gap, yy - wk * 0.34f, wk * 0.13f, fill);
-        cv.drawText(z, x0 + wa + gap * 2, yy, wp);
+        if (!z.isEmpty()) {
+            fill.setColor(red);
+            cv.drawCircle(x0 + wa + gap, yy - wk * 0.34f, wk * 0.13f, fill);
+            cv.drawText(z, x0 + wa + gap * 2, yy, wp);
+        }
         if (showEn) {
             yy += en * 1.9f;
             Paint ep = text(en, mute, false, false, Paint.Align.CENTER);
-            cv.drawText(String.format(Locale.ENGLISH, "%s, %d %s %d", EN_DOW[dow], dom, EN_MONTH[mon], year), W / 2f, yy, ep);
+            String enLine = east || "simple".equals(tr.id) || tr.dayB.isEmpty() || !tr.dayB.equals(EN_DOW[dow]) ? String.format(Locale.ENGLISH, "%s, %d %s %d", EN_DOW[dow], dom, EN_MONTH[mon], year) : String.format(Locale.ENGLISH, "%d %s %d", dom, EN_MONTH[mon], year);
+            cv.drawText(enLine, W / 2f, yy, ep);
         }
         return b;
     }
 
     /** The month, with lunar days, solar terms and coloured dots. */
     static Bitmap month(Context c, WidgetData d, int W, int H, long now, float dp) {
+        String style = Tradition.known(d.style) ? d.style : "east";
+        boolean east = "east".equals(style);
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
         int sheet = col(c, R.color.w_sheet), ink = col(c, R.color.w_ink), mute = col(c, R.color.w_mute), line = col(c, R.color.w_line);
         int red = col(c, R.color.w_red), onRed = col(c, R.color.w_on_red), indigo = col(c, R.color.w_indigo);
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         paper(c, cv, 0, 0, W, H, dp);
+        Calendar kk = Calendar.getInstance();
+        kk.setTimeInMillis(now);
+        Tradition tr = Tradition.of(style, kk, red, col(c, R.color.w_red_dark), onRed, indigo);
+        if (!east) {
+            red = tr.band;
+            onRed = tr.onBand;
+        }
 
         Calendar k = Calendar.getInstance();
         k.setTimeInMillis(now);
@@ -323,13 +377,14 @@ final class WidgetPage {
         float th = Math.max(24 * dp, Math.min(H * 0.12f, 40 * dp));
         Paint t1 = text(th * 0.62f, ink, true, true, Paint.Align.LEFT);
         float ty = pad * 0.6f + th * 0.72f;
-        cv.drawText(JP_MONTH[mon], pad, ty, t1);
-        float x = pad + t1.measureText(JP_MONTH[mon]) + th * 0.3f;
+        String mt = east ? JP_MONTH[mon] : EN_MONTH[mon], ms2 = east ? WAFU[mon] : "simple".equals(style) ? "" : "buddhist".equals(style) ? tr.right : tr.title.equals(EN_MONTH[mon]) ? tr.sub : tr.title;
+        cv.drawText(mt, pad, ty, t1);
+        float x = pad + t1.measureText(mt) + th * 0.3f;
         Paint t2 = text(th * 0.3f, red, true, false, Paint.Align.LEFT);
-        cv.drawText(WAFU[mon], x, ty, t2);
-        x += t2.measureText(WAFU[mon]) + th * 0.3f;
+        cv.drawText(ms2, x, ty, t2);
+        if (!ms2.isEmpty()) x += t2.measureText(ms2) + th * 0.3f;
         Paint t3 = text(th * 0.28f, mute, false, false, Paint.Align.LEFT);
-        cv.drawText(EN_MONTH[mon] + " " + year, x, ty, t3);
+        cv.drawText(east ? EN_MONTH[mon] + " " + year : String.valueOf(year), x, ty, t3);
 
         int ws = d.weekStart == 0 ? 0 : 1;
         k.set(Calendar.DAY_OF_MONTH, 1);
@@ -342,8 +397,8 @@ final class WidgetPage {
         Paint hp = text(headH * 0.62f, mute, true, false, Paint.Align.CENTER);
         for (int i = 0; i < 7; i++) {
             int dw = (i + ws) % 7;
-            hp.setColor(dw == 0 ? red : dw == 6 ? indigo : mute);
-            cv.drawText(JP_DOW[dw], gx + cw * (i + 0.5f), headY + headH * 0.68f, hp);
+            hp.setColor(east ? (dw == 0 ? red : dw == 6 ? indigo : mute) : (dw == tr.holyDow ? tr.holy : mute));
+            cv.drawText(Tradition.dowShort(style, dw), gx + cw * (i + 0.5f), headY + headH * 0.68f, hp);
         }
         Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
         lp.setColor(line);
@@ -367,9 +422,19 @@ final class WidgetPage {
                 fill.setColor(red);
                 cv.drawRoundRect(new RectF(cx - s / 2, top + (rh - s) / 2 - (lunarRow ? rh * 0.08f : 0), cx + s / 2, top + (rh + s) / 2 - (lunarRow ? rh * 0.08f : 0)), s * 0.14f, s * 0.14f, fill);
                 np.setColor(onRed);
-            } else np.setColor(dw == 0 ? red : dw == 6 ? indigo : ink);
+            } else np.setColor(east ? (dw == 0 ? red : dw == 6 ? indigo : ink) : (dw == tr.holyDow ? tr.holy : ink));
             cv.drawText(String.valueOf(dd), cx, ny, np);
-            if (lunarRow) {
+            if (lunarRow && !east) {
+                day.set(year, mon, dd, 12, 0, 0);
+                Object[] lab = Tradition.cell(style, day);
+                if (lab != null) {
+                    lu.setColor(dd == today ? onRed : (Boolean) lab[1] ? red : mute);
+                    String s = (String) lab[0];
+                    fit(lu, s, cw * 0.96f);
+                    cv.drawText(s, cx, ny + ns * 0.72f, lu);
+                    lu.setTextSize(ns * 0.46f);
+                }
+            } else if (lunarRow) {
                 day.set(year, mon, dd, 12, 0, 0);
                 String term = termOn(year, mon, dd);
                 String[] l = lunar(day.getTimeInMillis());
@@ -389,6 +454,108 @@ final class WidgetPage {
             }
         }
         return b;
+    }
+
+    /** Small eight-pointed stars, printed faintly into the band (the Islamic style). */
+    static void starPattern(Canvas cv, float l, float t, float r, float b, float size, int color) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, size * 0.06f));
+        p.setColor(color);
+        p.setAlpha(34);
+        cv.save();
+        cv.clipRect(l, t, r, b);
+        float step = size * 1.6f;
+        int row = 0;
+        for (float y = t + step / 2; y < b + step; y += step * 0.86f, row++)
+            for (float x = l + (row % 2 == 0 ? 0 : step / 2); x < r + step; x += step) star8(cv, x, y, size / 2, p);
+        cv.restore();
+    }
+
+    private static void star8(Canvas cv, float cx, float cy, float r, Paint p) {
+        android.graphics.Path a = new android.graphics.Path();
+        for (int i = 0; i < 8; i++) {
+            double ang = Math.PI / 4 * i - Math.PI / 2;
+            float rr = i % 2 == 0 ? r : r * 1.0f;
+            float x = cx + (float) Math.cos(ang) * rr, y = cy + (float) Math.sin(ang) * rr;
+            if (i == 0) a.moveTo(x, y);
+            else a.lineTo(x, y);
+        }
+        // two overlapping squares
+        android.graphics.Path s1 = new android.graphics.Path(), s2 = new android.graphics.Path();
+        s1.addRect(cx - r * 0.72f, cy - r * 0.72f, cx + r * 0.72f, cy + r * 0.72f, android.graphics.Path.Direction.CW);
+        s2.moveTo(cx, cy - r);
+        s2.lineTo(cx + r, cy);
+        s2.lineTo(cx, cy + r);
+        s2.lineTo(cx - r, cy);
+        s2.close();
+        cv.drawPath(s1, p);
+        cv.drawPath(s2, p);
+    }
+
+    /** The seal in the corner, drawn plainly in the tradition's colour. */
+    static void drawSeal(Canvas cv, String kind, float x, float y, float s, int color, int on) {
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setColor(color);
+        float cx = x + s / 2, cy = y + s / 2;
+        switch (kind) {
+            case "cross": {
+                float w = s * 0.16f;
+                cv.drawRect(cx - w / 2, y + s * 0.08f, cx + w / 2, y + s * 0.92f, f);
+                cv.drawRect(x + s * 0.24f, y + s * 0.3f, x + s * 0.76f, y + s * 0.3f + w, f);
+                break;
+            }
+            case "star8": {
+                cv.save();
+                cv.drawRect(cx - s * 0.33f, cy - s * 0.33f, cx + s * 0.33f, cy + s * 0.33f, f);
+                cv.rotate(45, cx, cy);
+                cv.drawRect(cx - s * 0.33f, cy - s * 0.33f, cx + s * 0.33f, cy + s * 0.33f, f);
+                cv.restore();
+                f.setColor(on);
+                cv.drawCircle(cx, cy, s * 0.13f, f);
+                break;
+            }
+            case "star6": {
+                f.setStyle(Paint.Style.STROKE);
+                f.setStrokeWidth(s * 0.07f);
+                f.setStrokeJoin(Paint.Join.MITER);
+                for (int k = 0; k < 2; k++) {
+                    android.graphics.Path p = new android.graphics.Path();
+                    for (int i = 0; i < 3; i++) {
+                        double a = Math.PI * 2 / 3 * i + (k == 0 ? -Math.PI / 2 : Math.PI / 2);
+                        float px = cx + (float) Math.cos(a) * s * 0.44f, py = cy + (float) Math.sin(a) * s * 0.44f;
+                        if (i == 0) p.moveTo(px, py);
+                        else p.lineTo(px, py);
+                    }
+                    p.close();
+                    cv.drawPath(p, f);
+                }
+                break;
+            }
+            case "lotus": {
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI / 4 * i;
+                    cv.drawCircle(cx + (float) Math.cos(a) * s * 0.3f, cy + (float) Math.sin(a) * s * 0.3f, s * 0.14f, f);
+                }
+                f.setColor(on);
+                cv.drawCircle(cx, cy, s * 0.17f, f);
+                f.setColor(color);
+                cv.drawCircle(cx, cy, s * 0.09f, f);
+                break;
+            }
+            case "wheel": {
+                f.setStyle(Paint.Style.STROKE);
+                f.setStrokeWidth(s * 0.07f);
+                cv.drawCircle(cx, cy, s * 0.4f, f);
+                cv.drawCircle(cx, cy, s * 0.1f, f);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI / 4 * i;
+                    cv.drawLine(cx + (float) Math.cos(a) * s * 0.1f, cy + (float) Math.sin(a) * s * 0.1f, cx + (float) Math.cos(a) * s * 0.48f, cy + (float) Math.sin(a) * s * 0.48f, f);
+                }
+                break;
+            }
+            default:
+        }
     }
 
     static String kanji(int n) {

@@ -157,6 +157,7 @@ public class MemoryWidgetService extends RemoteViewsService {
             v.setViewVisibility(R.id.box, View.GONE);
             v.setViewVisibility(R.id.mark, View.VISIBLE);
             v.setInt(R.id.row, "setBackgroundResource", R.drawable.w_row_none);
+            v.setTextColor(R.id.sub, mute);
 
             if (r.note != null) {
                 v.setTextViewText(R.id.time, "");
@@ -205,6 +206,11 @@ public class MemoryWidgetService extends RemoteViewsService {
                     v.setInt(R.id.mark, "setColorFilter", col);
                 }
                 sub(v, e.where);
+                // coloured notes stand out: a soft wash of the colour, and the note's name in it
+                if (e.color != null && !"ink".equals(e.color) && !e.done) {
+                    v.setInt(R.id.row, "setBackgroundResource", WidgetData.noteRow(e.color));
+                    v.setTextColor(R.id.sub, col);
+                }
                 v.setOnClickFillInIntent(R.id.row, link("memory://note/" + e.noteId));
             } else {
                 // a calendar event: soft highlight + bar, your notes on it underneath

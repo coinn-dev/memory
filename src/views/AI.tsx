@@ -4,6 +4,7 @@ import { useSettings } from '../settings';
 import { ask, md, warmUp, type Msg } from '../gemini';
 import { revert, type Undo } from '../actions';
 import { Icon } from '../icons';
+import { Sheet } from './Sheet';
 import { aboutText, assistantEvents, assistantExec } from '../assistant';
 
 // Module-level so the conversation survives switching tabs (but not app restarts).
@@ -17,6 +18,7 @@ export function AI() {
   const [sc, setSc] = useState(scope);
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
+  const [picking, setPicking] = useState(false);
   const ctl = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -81,37 +83,39 @@ export function AI() {
   };
 
   const busy = !!ctl.current;
+  const scoped = sc ? get(sc) : undefined;
+  const h = new Date().getHours();
+  const hello = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const SUGGEST: [string, string][] = scoped
+    ? [
+        ['Summarise this', 'in a few lines'],
+        ['What\'s left to do?', 'from this note'],
+        ['Turn it into steps', 'with times'],
+      ]
+    : [
+        ['Plan my day', 'from your calendar and notes'],
+        ['What have I forgotten?', 'overdue and slipping'],
+        ['Find time for the gym', 'this week'],
+        ["What's coming up?", 'the next seven days'],
+      ];
 
   return (
-    <div class="page ai">
-      <div class="row">
-        <select value={sc} onChange={(e) => setSc((e.target as HTMLSelectElement).value)}>
-          <option value="">All notes ({notes.length})</option>
-          {notes.map((n) => (
-            <option key={n.id} value={n.id}>
-              {n.title || 'Untitled'}
-            </option>
-          ))}
-        </select>
+    <div class={'page ai' + (msgs.length ? ' talking' : '')}>
+      <header class="ai-bar">
+        <h1>Assistant</h1>
         <div class="grow" />
         {msgs.length > 0 && (
-          <button class="ghost faint" onClick={() => (ctl.current?.abort(), setMsgs([]))}>
-            Clear
+          <button class="icon" aria-label="New chat" title="New chat" onClick={() => (ctl.current?.abort(), setMsgs([]), setErr(''))}>
+            <Icon n="compose" />
           </button>
         )}
-      </div>
+      </header>
 
-      <div class="msgs">
+      <div class="msgs" aria-live="polite">
         {!msgs.length && (
-          <div class="ai-start">
-            <p class="empty">Your assistant knows your notes, calendars and what you've told it about you. Ask anything, or tell it what to do.</p>
-            <div class="chips">
-              {['Plan my day', "What's coming up this week?", "What have I forgotten?", 'Find time for the gym this week', 'What do you know about me?'].map((t) => (
-                <button key={t} class="chip" onClick={() => send(t)}>
-                  {t}
-                </button>
-              ))}
-            </div>
+          <div class="ai-hello">
+            <p class="ai-hi">{hello}</p>
+            <p class="ai-q">{scoped ? `What about “${scoped.title || 'Untitled'}”?` : 'What can I help with?'}</p>
           </div>
         )}
         {msgs.map((m, i) =>
@@ -124,16 +128,24 @@ export function AI() {
               {m.acts && (
                 <div class={'acts' + (m.undone ? ' undone' : '')}>
                   {m.acts.map((a, k) => (
-                    <div key={k}>✓ {a}</div>
+                    <div key={k} class="act">
+                      <Icon n="check" s={14} />
+                      <span>{a}</span>
+                    </div>
                   ))}
-                  {!busy || i < msgs.length - 1 ? (
-                    <button class="ghost faint" onClick={() => toggleUndo(i)}>
+                  {(!busy || i < msgs.length - 1) && (
+                    <button class="act-undo" onClick={() => toggleUndo(i)}>
                       {m.undone ? 'Redo' : 'Undo'}
                     </button>
-                  ) : null}
+                  )}
                 </div>
               )}
-              {(m.text || !m.acts) && <div dangerouslySetInnerHTML={{ __html: m.text ? md(m.text) : '<span class="faint">…</span>' }} />}
+              {m.text ? <div class="md" dangerouslySetInnerHTML={{ __html: md(m.text) }} /> : !m.acts && <span class="thinking" aria-label="Thinking" />}
+              {m.text && (!busy || i < msgs.length - 1) && (
+                <button class="msg-tool" aria-label="Copy" title="Copy" onClick={() => navigator.clipboard?.writeText(m.text)}>
+                  <Icon n="copy" s={16} />
+                </button>
+              )}
             </div>
           ),
         )}
@@ -141,35 +153,75 @@ export function AI() {
         <div ref={end} />
       </div>
 
-      <form
-        class="ask"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <textarea
-          rows={1}
-          placeholder="Ask or tell me what to do…"
-          value={q}
-          onInput={(e) => setQ((e.target as HTMLTextAreaElement).value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-        {busy ? (
-          <button type="button" class="icon" onClick={() => ctl.current?.abort()} aria-label="Stop">
-            <Icon n="stop" />
-          </button>
-        ) : (
-          <button class="icon" disabled={!q.trim()} aria-label="Send">
-            <Icon n="send" />
-          </button>
+      <div class="ai-foot">
+        {!msgs.length && (
+          <div class="suggest" aria-label="Suggestions">
+            {SUGGEST.map(([t, sub]) => (
+              <button key={t} class="sug" onClick={() => send(t)}>
+                <span>{t}</span>
+                <span class="faint">{sub}</span>
+              </button>
+            ))}
+          </div>
         )}
-      </form>
+        <form
+          class="ask"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <textarea
+            rows={1}
+            placeholder="Ask anything"
+            aria-label="Message"
+            value={q}
+            onInput={(e) => setQ((e.target as HTMLTextAreaElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <div class="ask-row">
+            <button type="button" class={'scope' + (sc ? ' on' : '')} onClick={() => setPicking(true)} aria-label="What the assistant looks at">
+              {scoped ? scoped.title || 'Untitled' : 'All notes'}
+              <Icon n="down" s={14} />
+            </button>
+            <div class="grow" />
+            {busy ? (
+              <button type="button" class="send" onClick={() => ctl.current?.abort()} aria-label="Stop">
+                <Icon n="stop" s={16} />
+              </button>
+            ) : (
+              <button class="send" disabled={!q.trim()} aria-label="Send">
+                <Icon n="up" s={18} />
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      {picking && (
+        <Sheet onClose={() => setPicking(false)}>
+          {(close) => (
+            <div class="scope-pick">
+              <h3>Look at</h3>
+              <button class={'scope-opt' + (!sc ? ' on' : '')} onClick={() => (setSc(''), close())}>
+                <span>All notes and calendars</span>
+                {!sc && <Icon n="check" s={16} />}
+              </button>
+              {notes.map((n) => (
+                <button key={n.id} class={'scope-opt' + (sc === n.id ? ' on' : '')} onClick={() => (setSc(n.id), close())}>
+                  <span>{n.title || 'Untitled'}</span>
+                  {sc === n.id && <Icon n="check" s={16} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </Sheet>
+      )}
     </div>
   );
 }

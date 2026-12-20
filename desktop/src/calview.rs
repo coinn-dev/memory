@@ -778,6 +778,18 @@ impl MemoryApp {
                 }
             }
         });
+        ui.add_space(8.0);
+        ui.label(RichText::new("Calendar style · on the desk card and wallpaper").color(weak(ui)));
+        ui.horizontal_wrapped(|ui| {
+            for (id, name, what) in crate::tradition::STYLES {
+                if chip(ui, self.settings.cal_style == id || (self.settings.cal_style.is_empty() && id == "east"), name).on_hover_text(what).clicked() {
+                    self.settings.cal_style = id.into();
+                    self.settings.ai_at = crate::time::now_ms(); // synced preference
+                    crate::tradition::set(id);
+                    changed = true;
+                }
+            }
+        });
 
         changed
     }

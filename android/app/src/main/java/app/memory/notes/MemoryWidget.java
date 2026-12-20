@@ -217,9 +217,9 @@ public class MemoryWidget extends AppWidgetProvider {
         // Pages sit in a flipper: switching plays a soft "page lifts away" (res/anim/w_page_*.xml).
         if (newDay && !monthMode) v.setDisplayedChild(R.id.flipper, 2); // before today's page is drawn under it
         if (pages) {
-            v.setImageViewBitmap(R.id.page, WidgetPage.day(c, W, H, now, dpx));
+            v.setImageViewBitmap(R.id.page, WidgetPage.day(c, W, H, now, dpx, d.style));
             v.setImageViewBitmap(R.id.page_month, WidgetPage.month(c, d, W, H, now, dpx));
-            v.setImageViewBitmap(R.id.page_old, newDay && !monthMode ? WidgetPage.day(c, W, H, now - 86_400_000L, dpx) : Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8));
+            v.setImageViewBitmap(R.id.page_old, newDay && !monthMode ? WidgetPage.day(c, W, H, now - 86_400_000L, dpx, d.style) : Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8));
             v.setViewVisibility(R.id.flipper, android.view.View.VISIBLE);
         } else v.setViewVisibility(R.id.flipper, android.view.View.GONE);
         if (!newDay || monthMode) v.setDisplayedChild(R.id.flipper, monthMode ? 1 : 0);

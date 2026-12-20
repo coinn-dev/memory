@@ -14,6 +14,7 @@ mod pair;
 mod settings;
 mod sync;
 mod time;
+mod tradition;
 mod update;
 mod wall;
 

@@ -1,3 +1,4 @@
+import { settings, subscribeSettings } from './settings';
 import { android as native } from './native'; // the widget is Android-only
 import { mark } from './diag';
 import { all, colorOf, subscribe, toggleItem } from './store';
@@ -58,7 +59,7 @@ function snapshot() {
     .filter((n) => n.spare)
     .slice(0, 20)
     .map((n) => ({ n: n.id, t: n.title, c: colorOf(n), p: n.type === 'note' ? gist(n) : preview(n) }));
-  return { v: 1, at: Date.now(), weekStart: calPrefs().weekStart, entries: out, marks, spare };
+  return { v: 1, at: Date.now(), weekStart: calPrefs().weekStart, style: settings().calStyle || 'east', entries: out, marks, spare };
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,6 +90,9 @@ export function startWidget() {
   if (!native) return;
   const soon = () => (clearTimeout(timer), (timer = setTimeout(push, 1200)));
   subscribe(soon);
+  // a new calendar style redraws the widget
+  let style = settings().calStyle;
+  subscribeSettings(() => settings().calStyle !== style && ((style = settings().calStyle), soon()));
   subscribeCal(soon);
   pull().then(push);
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? pull().then(soon) : push()));

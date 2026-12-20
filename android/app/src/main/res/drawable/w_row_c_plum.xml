@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a note in plum: a soft wash of its colour behind the row -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#E1D2D6" />
+    <corners android:radius="9dp" />
+</shape>

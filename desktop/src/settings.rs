@@ -35,6 +35,8 @@ pub struct Settings {
     pub text_size: f32,
     /// Stronger text and lines.
     pub contrast: bool,
+    /// Calendar style on the desk card and wallpaper (see tradition.rs), synced with the phone.
+    pub cal_style: String,
 }
 
 impl Default for Settings {
@@ -55,6 +57,7 @@ impl Default for Settings {
             backup_day: String::new(),
             text_size: 1.0,
             contrast: false,
+            cal_style: "east".into(),
         }
     }
 }
@@ -89,6 +92,7 @@ impl Settings {
             }
             .into(),
             week_start: self.week_start,
+            cal_style: self.cal_style.clone(),
             backup_day: self.backup_day.clone(),
         }
     }

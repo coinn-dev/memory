@@ -166,3 +166,22 @@ export async function otaStable() {
     save({ ...health(), cleaned: true });
   } catch {}
 }
+
+/**
+ * Installs a new app version without leaving copies in Downloads: Memory fetches it into its own
+ * private folder and opens Android's installer. The first time, Android asks to allow Memory to
+ * install its updates. Returns a message to show, or ''. Older app versions fall back to the browser.
+ */
+export async function installApk(url: string): Promise<string> {
+  try {
+    const { registerPlugin } = await import('@capacitor/core');
+    const r = await (registerPlugin('Diag') as any).installApk({ url });
+    return r?.needsPermission ? 'Allow Memory to install its updates, then tap Install again' : '';
+  } catch (e: any) {
+    if (/not implemented|installApk/i.test(String(e?.message))) {
+      location.href = url;
+      return '';
+    }
+    return "Couldn't download the update: " + (e?.message ?? e);
+  }
+}

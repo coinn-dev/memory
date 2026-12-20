@@ -24,6 +24,8 @@ export interface Settings {
   lockHash: string;
   /** The three-card welcome has been seen. */
   toured: boolean;
+  /** Calendar style on the widget, PC desk card and wallpaper (see CAL_STYLES). */
+  calStyle: string;
 }
 
 const KEY = 'memory.settings';
@@ -44,6 +46,7 @@ const defaults: Settings = {
   contrast: false,
   lockHash: '',
   toured: false,
+  calStyle: 'east',
 };
 
 let s: Settings = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
@@ -55,7 +58,7 @@ export const settings = () => s;
 
 export function setSettings(patch: Partial<Settings>) {
   // Synced preferences (Gemini key + model, theme): note when they changed so the newest wins everywhere.
-  if (('geminiKey' in patch || 'model' in patch || 'theme' in patch) && !('aiAt' in patch)) patch = { ...patch, aiAt: Date.now() };
+  if (('geminiKey' in patch || 'model' in patch || 'theme' in patch || 'calStyle' in patch) && !('aiAt' in patch)) patch = { ...patch, aiAt: Date.now() };
   s = { ...s, ...patch };
   localStorage.setItem(KEY, JSON.stringify(s));
   subs.forEach((f) => f());
@@ -70,6 +73,9 @@ export function applyTheme() {
   (r.style as any).zoom = s.textSize && s.textSize !== 1 ? String(s.textSize) : '';
 }
 
+/** Called whenever a setting changes. */
+export const subscribeSettings = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+
 export function useSettings(): Settings {
   const [, set] = useState(0);
   useEffect(() => {
@@ -79,3 +85,14 @@ export function useSettings(): Settings {
   }, []);
   return s;
 }
+
+/** Calendar styles from different traditions: same dates and events, each with its own calendar, script and holy days. */
+export const CAL_STYLES: [string, string, string][] = [
+  ['east', 'East Asian', 'Lunar date and solar terms, in red'],
+  ['simple', 'Simple', 'Just the date, week and day of the year'],
+  ['christian', 'Christian', 'Liturgical seasons and colours, Easter and feasts'],
+  ['islamic', 'Islamic', 'Hijri date (Umm al-Qura), Ramadan and Eids, Friday'],
+  ['hebrew', 'Hebrew', 'Hebrew date, Shabbat and the festivals'],
+  ['hindu', 'Hindu', 'Saka date in Devanagari, Sankranti'],
+  ['buddhist', 'Buddhist', 'Buddhist Era and Uposatha moon days'],
+];

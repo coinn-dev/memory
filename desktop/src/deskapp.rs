@@ -404,6 +404,7 @@ impl eframe::App for Desk {
         let rev = {
             let sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             self.st.week_start = sh.settings.week_start.min(1);
+            crate::tradition::set(&sh.settings.cal_style);
             let dark = dark_for(sh.settings.theme);
             if dark != self.dark {
                 self.dark = dark;
@@ -587,6 +588,9 @@ pub fn run(shared: Arc<Mutex<Shared>>, ctx_slot: Arc<Mutex<Option<egui::Context>
     let today = day_start(now);
     let t = local(now);
     let (week_start, dark) = shared.lock().map(|s| (s.settings.week_start.min(1), dark_for(s.settings.theme))).unwrap_or((1, false));
+    if let Ok(s) = shared.lock() {
+        crate::tradition::set(&s.settings.cal_style);
+    }
     // Yesterday's page (or the last one you saw) stays up until it's torn off.
     let shown = match load_torn() {
         Some(d) => crate::time::from_local(d.and_hms_opt(0, 0, 0).unwrap()).min(today),

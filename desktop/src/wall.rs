@@ -679,6 +679,7 @@ pub fn render_now(notes: &[&Note], cal: &mut CalStore, settings: &Settings, slot
     let fonts = Fonts::load().ok_or("Couldn't load Segoe UI from Windows\\Fonts")?;
     let (w, h) = win::screen();
     let mut data = crate::desk::Data { notes, cal };
+    crate::tradition::set(&settings.cal_style);
     let cv = crate::desk::wallpaper(w, h, dark_for(settings.theme), &fonts, &mut data, settings.week_start.min(1), now_ms());
     let path = image_path(slot);
     cv.save_png(&path)?;

@@ -123,7 +123,7 @@ export function Home() {
     const hint = t.late && now - t.at > 36e5 && !t.repeating && !gone.includes(t.key + ':' + t.at); // over an hour late
     return (
       <div key={t.key + t.at}>
-        <div class="trow">
+        <div class={'trow note c-' + t.color}>
           {t.check ? <input type="checkbox" aria-label={`Done: ${t.text}`} onChange={() => withUndo(t.noteId, `Ticked off ${t.text}`, () => toggleItem(t.noteId, t.itemId!))} /> : <span class={'dot note c-' + t.color} />}
           <a href={`#/note/${t.noteId}`} class="trow-main">
             <span>{t.text}</span>

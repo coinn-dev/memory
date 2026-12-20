@@ -413,6 +413,7 @@ impl MemoryApp {
             cv: CalView::default(),
         };
         app.apply_theme();
+        crate::tradition::set(&app.settings.cal_style);
         quick_add_hotkey(ctx.clone());
         app
     }
@@ -1916,7 +1917,11 @@ impl MemoryApp {
                         }
                         to_fetch.extend(changed.iter().filter_map(|id| self.cal.get(id).cloned()));
                     }
-                    SyncEvent::Ai { key, model, theme, week_start, at } => {
+                    SyncEvent::Ai { key, model, theme, week_start, cal_style, at } => {
+                        if let Some(c) = cal_style {
+                            crate::tradition::set(&c);
+                            self.settings.cal_style = c;
+                        }
                         self.settings.gemini_key = key;
                         self.settings.model = model;
                         if let Some(t) = theme {

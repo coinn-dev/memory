@@ -37,6 +37,8 @@ final class WidgetData {
 
     long at;
     int weekStart = 1;
+    /** Calendar style (see Tradition). */
+    String style = "east";
     final List<Entry> entries = new ArrayList<>();
     final List<Spare> spare = new ArrayList<>();
     /** "yyyy-mm-dd" → up to three marks: "c:red" (a note colour) or "h:sky" (a calendar highlight). */
@@ -56,6 +58,7 @@ final class WidgetData {
             d.empty = false;
             d.at = j.optLong("at");
             d.weekStart = j.optInt("weekStart", 1);
+            d.style = j.optString("style", "east");
             JSONObject m = j.optJSONObject("marks");
             if (m != null) d.marks = m;
             JSONArray es = j.optJSONArray("entries");
@@ -199,6 +202,20 @@ final class WidgetData {
             case "mint": return R.drawable.w_row_mint;
             case "peach": return R.drawable.w_row_peach;
             default: return R.drawable.w_row_sky;
+        }
+    }
+
+    /** A coloured note's row wash (ink notes stay plain). */
+    static int noteRow(String key) {
+        if (key == null) return R.drawable.w_row_none;
+        switch (key) {
+            case "red": return R.drawable.w_row_c_red;
+            case "indigo": return R.drawable.w_row_c_indigo;
+            case "gold": return R.drawable.w_row_c_gold;
+            case "green": return R.drawable.w_row_c_green;
+            case "teal": return R.drawable.w_row_c_teal;
+            case "plum": return R.drawable.w_row_c_plum;
+            default: return R.drawable.w_row_none;
         }
     }
 

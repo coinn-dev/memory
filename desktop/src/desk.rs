@@ -257,6 +257,131 @@ impl Fonts {
     }
 }
 
+/// The font for a string: Segoe UI for Arabic and Hebrew (shaped by `tradition::visual`), the serif otherwise.
+fn tfont<'a>(f: &'a Fonts, s: &str, bold: bool) -> &'a FontVec {
+    if crate::tradition::has_rtl(s) {
+        if bold { &f.bold } else { &f.regular }
+    } else if bold {
+        f.serif_bold(s)
+    } else {
+        f.serif(s)
+    }
+}
+
+/// `put` for any script: right-to-left text is joined and ordered for drawing first.
+#[allow(clippy::too_many_arguments)]
+fn tput(cv: &mut Canvas, f: &Fonts, bold: bool, size: f32, x: f32, y: f32, s: &str, c: Rgb, align: f32) -> f32 {
+    let v = crate::tradition::visual(s);
+    put(cv, tfont(f, s, bold), size, x, y, &v, c, align)
+}
+
+/// The band colour of a style (the original red for east).
+fn band_at(style: &str, k: &Ink) -> Rgb {
+    let now = crate::time::now_ms();
+    crate::tradition::of(style, date_of(now), now, k.red).map(|t| t.band).unwrap_or(k.red)
+}
+
+/// Fills a convex polygon row by row (the canvas has rectangles and circles only).
+fn fill_poly(cv: &mut Canvas, pts: &[(f32, f32)], c: Rgb) {
+    let (y0, y1) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
+    let mut y = y0.floor();
+    while y < y1 {
+        let yc = y + 0.5;
+        let mut xs: Vec<f32> = vec![];
+        for i in 0..pts.len() {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            if (a.1 <= yc && b.1 > yc) || (b.1 <= yc && a.1 > yc) {
+                xs.push(a.0 + (yc - a.1) / (b.1 - a.1) * (b.0 - a.0));
+            }
+        }
+        if xs.len() >= 2 {
+            let (l, r) = xs.iter().fold((f32::MAX, f32::MIN), |(l, r), x| (l.min(*x), r.max(*x)));
+            cv.rect(l, y, r - l, 1.0, c);
+        }
+        y += 1.0;
+    }
+}
+
+fn star8(cv: &mut Canvas, cx: f32, cy: f32, r: f32, c: Rgb) {
+    let q = r * 0.72;
+    fill_poly(cv, &[(cx - q, cy - q), (cx + q, cy - q), (cx + q, cy + q), (cx - q, cy + q)], c);
+    fill_poly(cv, &[(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], c);
+}
+
+/// Faint eight-pointed stars printed into the band (the Islamic style).
+fn star_pattern(cv: &mut Canvas, b: R, size: f32, c: Rgb) {
+    let old = cv.alpha;
+    cv.alpha = old * 0.12;
+    cv.clip = Some((b.x, b.y, b.w, b.h));
+    let step = size * 1.6;
+    let mut row = 0;
+    let mut y = b.y + step / 2.0;
+    while y < b.y + b.h + step {
+        let mut x = b.x + if row % 2 == 0 { 0.0 } else { step / 2.0 };
+        while x < b.x + b.w + step {
+            star8(cv, x, y, size / 2.0, c);
+            x += step;
+        }
+        y += step * 0.86;
+        row += 1;
+    }
+    cv.clip = None;
+    cv.alpha = old;
+}
+
+/// The seal in the corner of the day page, drawn plainly in the style's colour.
+fn draw_seal(cv: &mut Canvas, kind: &str, x: f32, y: f32, sz: f32, c: Rgb, on: Rgb) {
+    let (cx, cy) = (x + sz / 2.0, y + sz / 2.0);
+    match kind {
+        "cross" => {
+            let w = sz * 0.16;
+            cv.rect(cx - w / 2.0, y + sz * 0.08, w, sz * 0.84, c);
+            cv.rect(x + sz * 0.24, y + sz * 0.3, sz * 0.52, w, c);
+        }
+        "star8" => {
+            star8(cv, cx, cy, sz * 0.46, c);
+            cv.circle(cx, cy, sz * 0.13, on);
+        }
+        "star6" => {
+            let w = sz * 0.07;
+            for k in 0..2 {
+                let pts: Vec<(f32, f32)> = (0..3)
+                    .map(|i| {
+                        let a = std::f32::consts::PI * 2.0 / 3.0 * i as f32 + if k == 0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 };
+                        (cx + a.cos() * sz * 0.44, cy + a.sin() * sz * 0.44)
+                    })
+                    .collect();
+                for i in 0..3 {
+                    let (a, b) = (pts[i], pts[(i + 1) % 3]);
+                    cv.line(a.0, a.1, b.0, b.1, w, c);
+                }
+            }
+        }
+        "lotus" => {
+            for i in 0..8 {
+                let a = std::f32::consts::FRAC_PI_4 * i as f32;
+                cv.circle(cx + a.cos() * sz * 0.3, cy + a.sin() * sz * 0.3, sz * 0.14, c);
+            }
+            cv.circle(cx, cy, sz * 0.17, on);
+            cv.circle(cx, cy, sz * 0.09, c);
+        }
+        "wheel" => {
+            let w = sz * 0.07;
+            for i in 0..48 {
+                let (a, b) = (std::f32::consts::PI * 2.0 * i as f32 / 48.0, std::f32::consts::PI * 2.0 * (i + 1) as f32 / 48.0);
+                cv.line(cx + a.cos() * sz * 0.4, cy + a.sin() * sz * 0.4, cx + b.cos() * sz * 0.4, cy + b.sin() * sz * 0.4, w, c);
+            }
+            cv.circle(cx, cy, sz * 0.12, c);
+            cv.circle(cx, cy, sz * 0.06, on);
+            for i in 0..8 {
+                let a = std::f32::consts::FRAC_PI_4 * i as f32;
+                cv.line(cx + a.cos() * sz * 0.1, cy + a.sin() * sz * 0.1, cx + a.cos() * sz * 0.48, cy + a.sin() * sz * 0.48, w, c);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Text with horizontal alignment (0 = left, 0.5 = centre, 1 = right). Returns the width.
 #[allow(clippy::too_many_arguments)]
 fn put(cv: &mut Canvas, f: &FontVec, size: f32, x: f32, y: f32, s: &str, c: Rgb, align: f32) -> f32 {
@@ -560,11 +685,23 @@ fn stub(cv: &mut Canvas, b: R, s: f32, k: &Ink, day: i64) {
 fn page(cv: &mut Canvas, pr: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data, day: i64, now: i64, st: Option<&CardState>, hits: &mut Hits) {
     let d = date_of(day);
     paper(cv, pr, k.sheet, day_seed(day));
+    let tr = crate::tradition::of(&crate::tradition::style(), d, now, k.red);
+    let band = tr.as_ref().map(|t| t.band).unwrap_or(k.red);
 
     // month ribbon
     let rib = 90.0 * s;
     let ry0 = pr.y + 17.0 * s; // below the deepest tear of the scraps
-    cv.rect(pr.x, ry0, pr.w, rib, k.red);
+    cv.rect(pr.x, ry0, pr.w, rib, band);
+    if let Some(t) = &tr {
+        if t.pattern {
+            star_pattern(cv, R { x: pr.x, y: ry0, w: pr.w, h: rib }, 26.0 * s, k.on_red);
+        }
+        let soft = mix(k.on_red, band, 0.25);
+        tput(cv, f, true, 40.0 * s, pr.x + 26.0 * s, ry0 + 52.0 * s, &t.title, k.on_red, 0.0);
+        tput(cv, f, false, 14.0 * s, pr.x + 28.0 * s, ry0 + 78.0 * s, &t.sub, soft, 0.0);
+        tput(cv, f, false, 17.0 * s, pr.x + pr.w - 24.0 * s, ry0 + 42.0 * s, &t.right, k.on_red, 1.0);
+        tput(cv, f, false, 13.0 * s, pr.x + pr.w - 24.0 * s, ry0 + 70.0 * s, &t.right_sub, soft, 1.0);
+    } else {
     let month = format!("{}月", kanji_num(d.month()));
     put(cv, f.serif_bold(&month), 42.0 * s, pr.x + 26.0 * s, ry0 + 54.0 * s, &month, k.on_red, 0.0);
     let sub = format!("{}  ·  {}", MONTH_JA[d.month0() as usize], d.format("%B"));
@@ -574,19 +711,40 @@ fn page(cv: &mut Canvas, pr: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data, day
     if let Some(l) = lunar(d) {
         put(cv, f.serif(&l.year), 14.0 * s, pr.x + pr.w - 24.0 * s, ry0 + 70.0 * s, &l.year, mix(k.on_red, k.red, 0.25), 1.0);
     }
+    }
 
     // the date
     let num = d.day().to_string();
-    let col = weekday_color(k, d);
+    let wdn = d.weekday().num_days_from_sunday();
+    let col = match &tr {
+        Some(t) => if t.holy_dow == Some(wdn) { t.holy } else { k.ink },
+        None => weekday_color(k, d),
+    };
     let base = ry0 + rib + 232.0 * s;
     let big = f.serif_bold(&num);
     let w = put(cv, big, 236.0 * s, pr.x + pr.w / 2.0, base, &num, col, 0.5);
     hits.areas.push((R { x: pr.x + (pr.w - w) / 2.0, y: base - 180.0 * s, w, h: 190.0 * s }, Hit::OpenDay(day)));
 
     let wd = d.weekday().num_days_from_sunday() as usize;
+    let cy = base + 62.0 * s;
+    if let Some(t) = &tr {
+        let (a, b) = (crate::tradition::visual(&t.day_a), crate::tradition::visual(&t.day_b));
+        let fa = tfont(f, &t.day_a, false);
+        let fb = tfont(f, &t.day_b, false);
+        let wa = measure(fa, 25.0 * s, &a);
+        let wb = if b.is_empty() { 0.0 } else { measure(fb, 25.0 * s, &b) };
+        let gap = if b.is_empty() { 0.0 } else { 32.0 * s };
+        let x = pr.x + (pr.w - wa - wb - gap) / 2.0;
+        text(cv, fa, 25.0 * s, x, cy, &a, col);
+        if !b.is_empty() {
+            cv.circle(x + wa + gap / 2.0, cy - 9.0 * s, 2.6 * s, band);
+            text(cv, fb, 25.0 * s, x + wa + gap, cy, &b, col);
+        }
+        let en = if t.day_b == d.format("%A").to_string() { d.format("%-d %B %Y").to_string() } else { d.format("%A, %-d %B %Y").to_string() };
+        put(cv, &f.regular, 14.0 * s, pr.x + pr.w / 2.0, cy + 27.0 * s, &en, k.mute, 0.5);
+    } else {
     let ja = format!("{}曜日", WEEK_JA[wd]);
     let zh = format!("星期{}", WEEK_ZH[wd]);
-    let cy = base + 62.0 * s;
     let fj = f.serif(&ja);
     let wj = measure(fj, 25.0 * s, &ja);
     let fz = f.serif(&zh);
@@ -597,11 +755,20 @@ fn page(cv: &mut Canvas, pr: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data, day
     cv.circle(x + wj + gap / 2.0, cy - 9.0 * s, 2.6 * s, k.red);
     text(cv, fz, 25.0 * s, x + wj + gap, cy, &zh, col);
     put(cv, &f.regular, 14.0 * s, pr.x + pr.w / 2.0, cy + 27.0 * s, &d.format("%A, %-d %B %Y").to_string(), k.mute, 0.5);
+    }
 
     // lunar date, solar term, seal
     let ry = cy + 50.0 * s;
     cv.rect(pr.x + 32.0 * s, ry, pr.w - 64.0 * s, (1.0 * s).max(1.0), k.line);
     cv.rect(pr.x + 32.0 * s, ry + 4.0 * s, pr.w - 64.0 * s, (1.0 * s).max(1.0), k.line);
+    let sz = 48.0 * s;
+    let sx = pr.x + pr.w - 34.0 * s - sz;
+    let sy = ry + 18.0 * s;
+    if let Some(t) = &tr {
+        tput(cv, f, false, 19.0 * s, pr.x + 34.0 * s, ry + 38.0 * s, &t.line1, k.ink, 0.0);
+        tput(cv, f, false, 15.0 * s, pr.x + 34.0 * s, ry + 64.0 * s, &t.line2, k.mute, 0.0);
+        draw_seal(cv, t.seal, sx, sy, sz, band, k.on_red);
+    } else {
     if let Some(l) = lunar(d) {
         let t = format!("農曆  {}{}", l.month, l.day);
         put(cv, f.serif(&t), 19.0 * s, pr.x + 34.0 * s, ry + 38.0 * s, &t, k.ink, 0.0);
@@ -613,13 +780,11 @@ fn page(cv: &mut Canvas, pr: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data, day
     if let Some((t, c)) = term {
         put(cv, f.serif(&t), 15.0 * s, pr.x + 34.0 * s, ry + 64.0 * s, &t, c, 0.0);
     }
-    let sz = 48.0 * s;
-    let sx = pr.x + pr.w - 34.0 * s - sz;
-    let sy = ry + 18.0 * s;
     cv.round_rect(sx, sy, sz, sz, 6.0 * s, k.red);
     let seal = f.serif_bold("記憶");
     put(cv, seal, 17.0 * s, sx + sz / 2.0, sy + 22.0 * s, "記", k.on_red, 0.5);
     put(cv, seal, 17.0 * s, sx + sz / 2.0, sy + 41.0 * s, "憶", k.on_red, 0.5);
+    }
 
     // the day's plans
     let ly0 = ry + 96.0 * s;
@@ -1161,14 +1326,29 @@ fn month_view(cv: &mut Canvas, c: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data
     let first = NaiveDate::from_ymd_opt(y, m, 1).unwrap();
 
     // header (cross-fades with the slide)
+    let style = crate::tradition::style();
+    let holy = crate::tradition::of(&style, date_of(today), today, k.red).map(|t| (t.holy_dow, t.holy));
     let draw_head = |cv: &mut Canvas, mon: (i32, u32), alpha: f32, dx: f32| {
         cv.alpha = alpha;
         let d1 = NaiveDate::from_ymd_opt(mon.0, mon.1, 1).unwrap();
+        if style != "east" {
+            let mid = NaiveDate::from_ymd_opt(mon.0, mon.1, 15).unwrap_or(d1);
+            let t = crate::tradition::of(&style, mid, crate::time::from_local(mid.and_hms_opt(12, 0, 0).unwrap_or_default()), k.red);
+            let mj = d1.format("%B").to_string();
+            let w = put(cv, f.serif_bold(&mj), 34.0 * s, c.x + pad + dx, c.y + 56.0 * s, &mj, k.ink, 0.0);
+            let sub = t.map(|t| if style == "buddhist" { t.right } else if t.title == mj { t.sub } else { t.title }).filter(|x| style != "simple" && !x.is_empty());
+            let mut w2 = 0.0;
+            if let Some(sub) = sub {
+                w2 = tput(cv, f, false, 18.0 * s, c.x + pad + w + 12.0 * s + dx, c.y + 54.0 * s, &sub, band_at(&style, k), 0.0) + 12.0 * s;
+            }
+            put(cv, &f.regular, 15.0 * s, c.x + pad + w + w2 + 12.0 * s + dx, c.y + 53.0 * s, &mon.0.to_string(), k.mute, 0.0);
+        } else {
         let mj = format!("{}月", kanji_num(mon.1));
         let w = put(cv, f.serif_bold(&mj), 36.0 * s, c.x + pad + dx, c.y + 56.0 * s, &mj, k.ink, 0.0);
         let sub = MONTH_JA[(mon.1 - 1) as usize];
         let w2 = put(cv, f.serif(sub), 20.0 * s, c.x + pad + w + 12.0 * s + dx, c.y + 54.0 * s, sub, k.red, 0.0);
         put(cv, &f.regular, 15.0 * s, c.x + pad + w + w2 + 24.0 * s + dx, c.y + 53.0 * s, &d1.format("%B %Y").to_string(), k.mute, 0.0);
+        }
         cv.alpha = 1.0;
     };
     match st.slide {
@@ -1185,12 +1365,16 @@ fn month_view(cv: &mut Canvas, c: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data
     let geo = Geo { x: c.x + pad, top: c.y + 120.0 * s, cw: (c.w - 2.0 * pad) / 7.0, rh: 60.0 * s };
     for i in 0..7u32 {
         let wd = ((i + st.week_start) % 7) as usize;
-        let col = match wd {
-            0 => k.red,
-            6 => k.blue,
-            _ => k.mute,
+        let col = match holy {
+            Some((h, c)) => if h == Some(wd as u32) { c } else { k.mute },
+            None => match wd {
+                0 => k.red,
+                6 => k.blue,
+                _ => k.mute,
+            },
         };
-        put(cv, f.serif(WEEK_JA[wd]), 15.0 * s, geo.x + geo.cw * (i as f32 + 0.5), c.y + 104.0 * s, WEEK_JA[wd], col, 0.5);
+        let lab = if holy.is_some() { ["S", "M", "T", "W", "T", "F", "S"][wd] } else { WEEK_JA[wd] };
+        put(cv, f.serif(lab), 15.0 * s, geo.x + geo.cw * (i as f32 + 0.5), c.y + 104.0 * s, lab, col, 0.5);
     }
     cv.rect(c.x + pad, c.y + 114.0 * s, c.w - 2.0 * pad, (1.0 * s).max(1.0), k.line);
 
@@ -1229,19 +1413,27 @@ fn month_view(cv: &mut Canvas, c: R, s: f32, k: &Ink, f: &Fonts, data: &mut Data
             }
             let cx = rx + r.w / 2.0;
             let num = d.day().to_string();
-            let mut col = weekday_color(k, d);
+            let mut col = match holy {
+                Some((h, c)) => if h == Some(d.weekday().num_days_from_sunday()) { c } else { k.ink },
+                None => weekday_color(k, d),
+            };
             if out {
                 col = mix(col, k.sheet, 0.62);
             }
             if day == today {
                 let sz = 34.0 * s;
-                cv.round_rect(cx - sz / 2.0, r.y + 6.0 * s, sz, sz, 5.0 * s, k.red);
+                cv.round_rect(cx - sz / 2.0, r.y + 6.0 * s, sz, sz, 5.0 * s, band_at(&style, k));
                 col = k.on_red;
             }
             put(cv, f.serif_bold(&num), 19.0 * s, cx, r.y + 30.0 * s, &num, col, 0.5);
-            let (lab, term) = lunar_label(d);
-            let lc = if term { k.red } else if out { k.faint } else { k.mute };
-            put(cv, f.serif(&lab), 11.5 * s, cx, r.y + 50.0 * s, &lab, lc, 0.5);
+            if style == "east" {
+                let (lab, term) = lunar_label(d);
+                let lc = if term { k.red } else if out { k.faint } else { k.mute };
+                put(cv, f.serif(&lab), 11.5 * s, cx, r.y + 50.0 * s, &lab, lc, 0.5);
+            } else if let Some((lab, h)) = crate::tradition::cell(&style, d) {
+                let lc = if day == today { k.on_red } else if h { band_at(&style, k) } else if out { k.faint } else { k.mute };
+                tput(cv, f, false, 11.0 * s, cx, r.y + 50.0 * s, &lab, lc, 0.5);
+            }
             let list = &per[i];
             let n = list.len().min(3);
             let gap = 7.0 * s;

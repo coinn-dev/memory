@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         CrashReport.mark(this, "screen created" + (CrashReport.safeMode(this) ? " (safe mode)" : ""));
         EdgeToEdge.enable(this);
         followFontSize();
+        DiagPlugin.cleanUpdates(this);
         if (report) showReport(); // and in front of the app
         try {
             getBridge().addWebViewListener(new WebViewListener() {
