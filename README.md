@@ -8,6 +8,7 @@ A quiet notes app and paper calendar for Android and Windows. Your day on one pa
 |---|---|
 | **Android phone** | [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) |
 | **Windows PC** | [Memory.exe](https://github.com/coinn-dev/memory/releases/latest/download/Memory.exe) |
+| **Chromebook** | [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) (see [Install on Chromebook](#install-on-chromebook)) |
 | **iPhone** (with AltStore) | [Memory.ipa](https://github.com/coinn-dev/memory/releases/latest/download/Memory.ipa) |
 
 All versions: [Releases](https://github.com/coinn-dev/memory/releases)
@@ -26,6 +27,29 @@ Android may show a Play Protect message because Memory isn't from the Play Store
 **Add the widget:** long-press an empty spot on your home screen → **Widgets** → **Memory**, and drag it out. Tap **日 Day / 月 Month** on it to switch between today's page and the month.
 
 **Updates:** Memory updates itself quietly in the background. When a bigger update needs Android's permission, the app shows **"new version, tap to install"**. Your notes stay.
+
+## Install on Chromebook
+
+Chromebooks (and Chromebook Plus) run the Android version of Memory. Installing it takes a few one-time steps, because Memory isn't from the Play Store.
+
+1. **Turn on Linux.** Settings → About ChromeOS → Developers → Linux development environment → **Set up**, and follow the steps (about 5 minutes).
+2. **Allow Android installs.** On the same page, open **Develop Android apps** and switch on **Enable ADB debugging**. The Chromebook restarts.
+   ChromeOS may warn that this (or switching it off again later) resets the Chromebook, so back up anything that's only stored on it first.
+3. **Download Memory.** Open the [Memory.apk](https://github.com/coinn-dev/memory/releases/latest/download/Memory.apk) link in Chrome. Then, in the **Files** app, drag **Memory.apk** from Downloads into **Linux files**.
+4. **Install it.** Open the **Terminal** app, choose **Penguin**, and paste these lines one at a time (Ctrl+Shift+V pastes):
+   ```
+   sudo apt install -y adb
+   adb connect arc
+   adb install Memory.apk
+   ```
+   After `adb connect arc` a box asks to allow debugging: tick **Always allow** and press **Allow**, then run the last line. It ends with **Success**.
+5. **Open Memory** from the launcher, then in **Settings → Sync** sign in with Google to bring your notes over.
+
+**Wallpaper:** in **Calendar settings**, turn on **Wallpaper** to put today's page, the month and what's coming up on your desktop, like Memory on Windows. It keeps itself current.
+
+**Keyboard:** Ctrl+N new note, Ctrl+K or Ctrl+F search, Ctrl+1–5 switch tabs, Esc closes a note.
+
+There's no home-screen widget on ChromeOS; the wallpaper does that job. **Updates** install by themselves, like on a phone, so you only need the terminal once.
 
 ## Install on iPhone
 
