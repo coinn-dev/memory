@@ -348,6 +348,21 @@ pub(crate) mod win {
         Some((reg_get_str(HKEY_CURRENT_USER, "Control Panel\\Desktop", "WallpaperStyle")?, reg_get_str(HKEY_CURRENT_USER, "Control Panel\\Desktop", "TileWallpaper").unwrap_or_else(|| "0".into())))
     }
 
+    /// Windows re-saves wallpapers as a lossy JPEG, which left a faint box where the live card (exact
+    /// pixels) meets the paper around it. Full quality while Memory's wallpaper is on.
+    pub fn full_quality(on: bool) {
+        const KEY: &str = "Control Panel\\Desktop";
+        const NAME: &str = "JPEGImportQuality";
+        unsafe {
+            if on {
+                let v = 100u32;
+                RegSetKeyValueW(HKEY_CURRENT_USER, wide(KEY).as_ptr(), wide(NAME).as_ptr(), REG_DWORD, &v as *const u32 as _, 4);
+            } else if reg_get_dword(HKEY_CURRENT_USER, KEY, NAME) == Some(100) {
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(KEY).as_ptr(), wide(NAME).as_ptr());
+            }
+        }
+    }
+
     pub fn set_wallpaper(path: &str) -> bool {
         // Fill the screen (no tiling / letterboxing on other monitors).
         set_wallpaper_styled(path, Some(("10".into(), "0".into())))
@@ -387,14 +402,22 @@ pub(crate) mod win {
     const QUIT: &str = "Local\\MemoryWallpaperQuit";
 
     /// Holds the single-instance mutex for the life of the process; None if one is already running.
+    /// If one is on its way out (just turned off, or an older version being replaced), waits for it.
     pub fn single_instance() -> Option<HANDLE> {
-        unsafe {
-            let h = CreateMutexW(std::ptr::null(), 0, wide(MUTEX).as_ptr());
-            if h.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
-                return None;
+        for _ in 0..40 {
+            unsafe {
+                let h = CreateMutexW(std::ptr::null(), 0, wide(MUTEX).as_ptr());
+                if h.is_null() {
+                    return None;
+                }
+                if GetLastError() != ERROR_ALREADY_EXISTS {
+                    return Some(h);
+                }
+                CloseHandle(h);
             }
-            Some(h)
+            std::thread::sleep(std::time::Duration::from_millis(250));
         }
+        None
     }
 
     pub fn quit_event() -> HANDLE {
@@ -468,7 +491,10 @@ pub(crate) mod win {
             if msg == WM_WINDOWPOSCHANGING && lp != 0 {
                 let wp = unsafe { &mut *(lp as *mut WINDOWPOS) };
                 if wp.flags & SWP_NOZORDER == 0 {
-                    wp.hwndInsertAfter = HWND_BOTTOM;
+                    match slot(h) {
+                        Some(after) => wp.hwndInsertAfter = after,
+                        None => wp.flags |= SWP_NOZORDER, // already in its place
+                    }
                 }
             }
             if msg == WM_MOUSEACTIVATE {
@@ -495,12 +521,49 @@ pub(crate) mod win {
 
     static CARD: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
-    /// Back to the bottom of the stack, without moving, resizing or activating it.
-    fn sink() {
-        let h = CARD.load(std::sync::atomic::Ordering::Relaxed);
-        if h != 0 {
-            unsafe { SetWindowPos(h as HWND, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+    static HOST: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+    /// Where the card belongs: directly above the desktop and under everything else. Returns the window
+    /// to go beneath, or None when the card is already there. ("The very bottom" isn't the same place:
+    /// that can be under the desktop itself, where the card disappears.)
+    fn slot(card: HWND) -> Option<HWND> {
+        unsafe {
+            let mut host = HOST.load(std::sync::atomic::Ordering::Relaxed) as HWND;
+            // (Windows can move the icons to another window, e.g. when the wallpaper changes)
+            if host.is_null() || FindWindowExW(host, std::ptr::null_mut(), wide("SHELLDLL_DefView").as_ptr(), std::ptr::null()).is_null() {
+                host = desktop_host();
+                HOST.store(host as isize, std::sync::atomic::Ordering::Relaxed);
+            }
+            if host.is_null() {
+                return Some(HWND_BOTTOM);
+            }
+            let above = GetWindow(host, GW_HWNDPREV);
+            if above == card {
+                None
+            } else if above.is_null() {
+                Some(HWND_TOP) // the desktop is in front (Show desktop): stay visible on it
+            } else {
+                Some(above)
+            }
         }
+    }
+
+    /// Back to its place, without moving, resizing or activating it. Does nothing when it's there
+    /// already, so windows, menus and tooltips opening don't make the card redraw.
+    fn sink() {
+        let h = CARD.load(std::sync::atomic::Ordering::Relaxed) as HWND;
+        if h.is_null() {
+            return;
+        }
+        if let Some(after) = slot(h) {
+            unsafe { SetWindowPos(h, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+        }
+    }
+
+    /// The card's window is gone: Windows removes it when Explorer restarts.
+    pub fn card_lost() -> bool {
+        let h = CARD.load(std::sync::atomic::Ordering::Relaxed) as HWND;
+        !h.is_null() && unsafe { IsWindow(h) } == 0
     }
 
     /// Some windows appear or come forward without the card being asked to move (installers,
@@ -536,7 +599,9 @@ pub(crate) mod win {
         unsafe {
             frameless(hwnd);
             keep_at_bottom(hwnd);
-            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_host() as isize);
+            let host = desktop_host();
+            HOST.store(host as isize, std::sync::atomic::Ordering::Relaxed);
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, host as isize);
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) as isize);
             SetWindowPos(hwnd, HWND_BOTTOM, x, y, w, h, SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
@@ -614,6 +679,7 @@ pub(crate) mod win {
     pub fn set_wallpaper_styled(_: &str, _: Option<(String, String)>) -> bool {
         false
     }
+    pub fn full_quality(_: bool) {}
     pub fn wallpaper_style() -> Option<(String, String)> {
         None
     }
@@ -645,12 +711,20 @@ fn exe() -> String {
 /// Turn the wallpaper on: start the background mode now and with Windows.
 pub fn enable() {
     win::set_autostart(Some(&format!("\"{}\" --background", exe())));
-    if !win::running() {
-        let _ = std::process::Command::new(exe()).arg("--background").spawn();
+    // Still running an older version (it stays open through updates)? Let this one take over.
+    let current = std::fs::read_to_string(version_path()).is_ok_and(|v| v.trim() == env!("CARGO_PKG_VERSION"));
+    if win::running() && !current {
+        win::signal_quit();
     }
+    // If one is running it keeps going and this one leaves; if it's just closing, this one waits for it.
+    let _ = std::process::Command::new(exe()).arg("--background").spawn();
 }
 
-/// Turn it off: the background mode puts your previous wallpaper back and exits.
+fn version_path() -> PathBuf {
+    data_dir().join("desk-version.txt")
+}
+
+/// Turn it off (after saving the setting): the background mode puts your previous wallpaper back and exits.
 pub fn disable() {
     win::set_autostart(None);
     win::signal_quit();
@@ -684,9 +758,11 @@ fn is_ours(p: &str) -> bool {
 }
 
 fn remember_previous() {
-    let st: WallState = std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let known = state_path().exists();
     let cur = win::current_wallpaper();
-    if st.previous.is_empty() && !is_ours(&cur) {
+    // A picture you picked, also one picked while Memory's was on. An empty answer (a plain colour, or
+    // Windows still switching) never replaces a picture we know about.
+    if !is_ours(&cur) && (!cur.is_empty() || !known) {
         let _ = write_atomic(&state_path(), &serde_json::to_vec(&WallState { previous: cur, style: win::wallpaper_style() }).unwrap_or_default());
     }
 }
@@ -694,9 +770,17 @@ fn remember_previous() {
 fn restore_previous() {
     let st: WallState = std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if is_ours(&win::current_wallpaper()) {
-        win::set_wallpaper_styled(&st.previous, st.style.clone()); // "" = a plain colour, Windows' own fallback
+        // "" = a plain colour. A picture that has since been deleted: Windows' own, rather than black.
+        let gone = !st.previous.is_empty() && !Path::new(&st.previous).exists();
+        let path = if gone { default_picture() } else { st.previous.clone() };
+        win::set_wallpaper_styled(&path, st.style.clone());
     }
-    let _ = std::fs::remove_file(state_path());
+    win::full_quality(false);
+}
+
+fn default_picture() -> String {
+    let w = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+    PathBuf::from(w).join("Web\\Wallpaper\\Windows\\img0.jpg").display().to_string()
 }
 
 fn mtime(p: &Path) -> Option<SystemTime> {
@@ -713,14 +797,43 @@ pub fn dark_for(theme: ThemeChoice) -> bool {
 
 /// Renders the current wallpaper image once (also used for previews). Returns its path.
 pub fn render_now(notes: &[&Note], cal: &mut CalStore, settings: &Settings, slot: u8) -> Result<PathBuf, String> {
+    let cv = draw(notes, cal, settings)?;
+    let path = image_path(slot);
+    cv.save_png(&path)?;
+    Ok(path)
+}
+
+fn draw(notes: &[&Note], cal: &mut CalStore, settings: &Settings) -> Result<Canvas, String> {
     let fonts = Fonts::load().ok_or("Couldn't load Segoe UI from Windows\\Fonts")?;
     let (w, h) = win::screen();
     let mut data = crate::desk::Data { notes, cal };
     crate::tradition::set(&settings.cal_style);
-    let cv = crate::desk::wallpaper(w, h, dark_for(settings.theme), &fonts, &mut data, settings.week_start.min(1), now_ms());
-    let path = image_path(slot);
-    cv.save_png(&path)?;
-    Ok(path)
+    Ok(crate::desk::wallpaper(w, h, dark_for(settings.theme), &fonts, &mut data, settings.week_start.min(1), now_ms()))
+}
+
+fn hash(px: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    px.hash(&mut h);
+    h.finish()
+}
+
+/// Close, putting your own wallpaper back only if Memory's was turned off (not when a newer version
+/// is taking over).
+#[cfg(windows)]
+fn stop() -> ! {
+    if !Settings::load().wallpaper {
+        restore_previous();
+    }
+    std::process::exit(0);
+}
+
+/// Start again in a fresh process (Explorer restarted and took the card's window with it).
+#[cfg(windows)]
+fn respawn() -> ! {
+    std::thread::sleep(std::time::Duration::from_secs(4)); // the new desktop needs a moment
+    let _ = std::process::Command::new(exe()).arg("--background").spawn();
+    std::process::exit(0);
 }
 
 /// `memory.exe --background`: keeps the wallpaper current until it's turned off, and shows the
@@ -731,25 +844,35 @@ pub fn run_background() {
     use std::sync::{Arc, Mutex};
     let Some(_mutex) = win::single_instance() else { return };
     let quit = win::quit_event() as usize;
-    remember_previous();
+    let _ = std::fs::write(version_path(), env!("CARGO_PKG_VERSION"));
+    win::full_quality(true);
     let settings = Settings::load();
     let shared = Arc::new(Mutex::new(Shared { notes: Store::load().notes, cal: CalStore::load(), settings, rev: 0 }));
     let ctx_slot: Arc<Mutex<Option<eframe::egui::Context>>> = Arc::new(Mutex::new(None));
     {
         let (shared, ctx_slot) = (shared.clone(), ctx_slot.clone());
-        std::thread::spawn(move || worker(shared, ctx_slot, quit));
+        std::thread::spawn(move || worker(shared, ctx_slot));
     }
+    // Turning it off works at once, even while the worker is busy with the network.
+    std::thread::spawn(move || loop {
+        if win::wait_quit(quit as windows_sys::Win32::Foundation::HANDLE, 2000) {
+            stop();
+        }
+        if win::card_lost() {
+            respawn();
+        }
+    });
     // The live card. Without a GPU/OpenGL the wallpaper still updates from the worker.
     if crate::deskapp::run(shared, ctx_slot).is_err() {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(3600));
         }
     }
+    respawn(); // the card's window was closed from outside
 }
 
 #[cfg(windows)]
-fn worker(shared: std::sync::Arc<std::sync::Mutex<crate::deskapp::Shared>>, ctx_slot: std::sync::Arc<std::sync::Mutex<Option<eframe::egui::Context>>>, quit: usize) {
-    let quit = quit as windows_sys::Win32::Foundation::HANDLE;
+fn worker(shared: std::sync::Arc<std::sync::Mutex<crate::deskapp::Shared>>, ctx_slot: std::sync::Arc<std::sync::Mutex<Option<eframe::egui::Context>>>) {
     let notes_path = data_dir().join("notes.json");
     let watched = [notes_path.clone(), data_dir().join("calendars.json"), crate::cal::cache_path()];
     let mut remote: (Vec<Note>, Vec<crate::cal::Source>) = (vec![], vec![]);
@@ -758,10 +881,7 @@ fn worker(shared: std::sync::Arc<std::sync::Mutex<crate::deskapp::Shared>>, ctx_
     let mut last_fetch: i64 = 0;
     let mut last_key = String::new();
     let mut slot = 0u8;
-    let stop = || {
-        restore_previous();
-        std::process::exit(0);
-    };
+    let mut shown = 0u64;
 
     loop {
         let settings = Settings::load();
@@ -814,10 +934,20 @@ fn worker(shared: std::sync::Arc<std::sync::Mutex<crate::deskapp::Shared>>, ctx_
             cal.merge(remote.1.clone());
             {
                 let notes = store.live();
-                slot ^= 1; // alternate files so Windows always notices the change
-                if let Ok(p) = render_now(&notes, &mut cal, &settings, slot) {
-                    if win::set_wallpaper(&p.display().to_string()) {
+                if let Ok(cv) = draw(&notes, &mut cal, &settings) {
+                    // Setting a wallpaper makes Windows redraw the whole desktop (a flicker on every
+                    // screen): only when the picture is really different.
+                    let picture = hash(&cv.px);
+                    if picture == shown {
                         last_key = key;
+                    } else {
+                        slot ^= 1; // alternate files so Windows always notices the change
+                        let p = image_path(slot);
+                        remember_previous();
+                        if cv.save_png(&p).is_ok() && win::set_wallpaper(&p.display().to_string()) {
+                            shown = picture;
+                            last_key = key;
+                        }
                     }
                 }
             }
@@ -832,9 +962,7 @@ fn worker(shared: std::sync::Arc<std::sync::Mutex<crate::deskapp::Shared>>, ctx_
                 ctx.request_repaint();
             }
         }
-        if win::wait_quit(quit, 3000) {
-            stop();
-        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
     }
 }
 

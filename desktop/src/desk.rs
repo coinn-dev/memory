@@ -1240,7 +1240,6 @@ pub fn agenda(cv: &mut Canvas, lay: &Layout, k: &Ink, f: &Fonts, data: &mut Data
             y += row;
         }
     }
-    put(cv, &f.regular, 12.0 * s, a.x, a.y + a.h + 34.0 * s, &format!("Memory · {}", hm(now)), k.faint, 0.0);
 }
 
 /* ---------------- the month card ---------------- */
@@ -1555,6 +1554,11 @@ pub fn desk_on(bg: &Canvas, lay: &Layout, dark: bool, f: &Fonts, data: &mut Data
 pub fn month_regions(lay: &Layout) -> [R; 2] {
     let (c, s) = (lay.body, lay.s);
     [R { x: c.x + 2.0, y: c.y + 14.0 * s, w: c.w - 4.0, h: 62.0 * s }, R { x: c.x + 2.0, y: c.y + 120.0 * s, w: c.w - 4.0, h: 360.0 * s }]
+}
+
+/// The paper's colour, without its grain.
+pub fn paper_color(dark: bool) -> Rgb {
+    ink(dark).paper
 }
 
 /// The sheet colour (the Month view's flat card).

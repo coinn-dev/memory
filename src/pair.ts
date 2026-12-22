@@ -65,7 +65,7 @@ export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&des
 
 /**
  * memory:// links from the PC's QR code and the home-screen widget:
- * pair?c=…, note/<id>, day/<yyyy-mm-dd>, add?day=<yyyy-mm-dd>, ramble, calendar.
+ * pair?c=…, note/<id>, day/<yyyy-mm-dd>, add?day=<yyyy-mm-dd>, calendar.
  */
 export function openLink(url: string) {
   const m = /^memory:\/\/([^?#]*)(?:\?([^#]*))?/i.exec(url);
@@ -105,5 +105,6 @@ export function openLink(url: string) {
     put({ ...n, title: w ? w.text : first.slice(0, 200), body: rest.join('\n').trim(), ...(w && { due: w.due, slot: w.slot, repeat: w.repeat ?? '' }) });
     go('note/' + n.id);
   }
-  else if (path === 'ramble' || path === 'calendar' || path === 'home') go(path);
+  else if (path === 'ramble') go('ai'); // Ramble was removed: old links open the assistant
+  else if (path === 'calendar' || path === 'home') go(path);
 }

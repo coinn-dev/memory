@@ -7,9 +7,35 @@ import { Icon } from '../icons';
 import { Sheet } from './Sheet';
 import { aboutText, assistantEvents, assistantExec } from '../assistant';
 
-// Module-level so the conversation survives switching tabs (but not app restarts).
-let chat: Msg[] = [];
+/*
+ * The conversation is kept (on this device only) so it carries on after switching tabs or restarting,
+ * until New chat. Undo snapshots stay in memory: after a restart the actions show without Undo.
+ */
+const KEPT = 'memory.chat';
+let chat: Msg[] = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(KEPT) || '[]');
+  } catch {
+    return [];
+  }
+})();
 let scope = '';
+const keep = (m: Msg[]) => {
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(m.slice(-60).map(({ undo, redo, ...rest }: any) => rest)));
+  } catch {
+    /* full: the chat just isn't kept */
+  }
+};
+
+/** A reply's text, and the things they might say next (the <<a|b|c>> line), kept apart. */
+export function splitReply(t: string): { text: string; next: string[] } {
+  const i = t.indexOf('<<');
+  if (i < 0) return { text: t, next: [] };
+  const m = /<<([^>]*)>>?/.exec(t.slice(i));
+  const next = (m?.[1] ?? '').split('|').map((x) => x.trim()).filter((x) => x && x.length < 60).slice(0, 3);
+  return { text: t.slice(0, i).trimEnd(), next: /<<[^>]*>>/.test(t) ? next : [] };
+}
 
 export function AI() {
   const notes = useNotes();
@@ -23,7 +49,7 @@ export function AI() {
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => warmUp(), []);
-  useEffect(() => void (chat = msgs), [msgs]);
+  useEffect(() => void ((chat = msgs), !ctl.current && keep(msgs)), [msgs]);
   useEffect(() => void (scope = sc), [sc]);
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [msgs]);
   useEffect(() => () => ctl.current?.abort(), []);
@@ -42,10 +68,15 @@ export function AI() {
     if (!text || ctl.current) return;
     setQ('');
     setErr('');
+    const ta = document.querySelector<HTMLTextAreaElement>('.ask textarea');
+    if (ta) ta.style.height = '';
     const history: Msg[] = [...msgs, { role: 'user', text }];
     const acts: string[] = [];
     const undo: Undo = {};
-    const reply = (t: string): Msg => ({ role: 'model', text: t, ...(acts.length && { acts: [...acts], undo }) });
+    const reply = (t: string): Msg => {
+      const { text, next } = splitReply(t);
+      return { role: 'model', text, ...(next.length && { next }), ...(acts.length && { acts: [...acts], undo }) };
+    };
     setMsgs([...history, reply('')]);
     ctl.current = new AbortController();
     const ctx = sc ? [get(sc)!].filter(Boolean) : notes;
@@ -105,7 +136,7 @@ export function AI() {
         <h1>Assistant</h1>
         <div class="grow" />
         {msgs.length > 0 && (
-          <button class="icon" aria-label="New chat" title="New chat" onClick={() => (ctl.current?.abort(), setMsgs([]), setErr(''))}>
+          <button class="icon" aria-label="New chat" title="New chat" onClick={() => (ctl.current?.abort(), setMsgs([]), setErr(''), localStorage.removeItem(KEPT))}>
             <Icon n="compose" />
           </button>
         )}
@@ -133,7 +164,7 @@ export function AI() {
                       <span>{a}</span>
                     </div>
                   ))}
-                  {(!busy || i < msgs.length - 1) && (
+                  {(!busy || i < msgs.length - 1) && m.undo && (
                     <button class="act-undo" onClick={() => toggleUndo(i)}>
                       {m.undone ? 'Redo' : 'Undo'}
                     </button>
@@ -145,6 +176,15 @@ export function AI() {
                 <button class="msg-tool" aria-label="Copy" title="Copy" onClick={() => navigator.clipboard?.writeText(m.text)}>
                   <Icon n="copy" s={16} />
                 </button>
+              )}
+              {!busy && i === msgs.length - 1 && !!m.next?.length && (
+                <div class="next" aria-label="Reply with">
+                  {m.next!.map((t: string) => (
+                    <button key={t} class="next-chip" onClick={() => send(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           ),
@@ -176,7 +216,12 @@ export function AI() {
             placeholder="Ask anything"
             aria-label="Message"
             value={q}
-            onInput={(e) => setQ((e.target as HTMLTextAreaElement).value)}
+            onInput={(e) => {
+              const ta = e.target as HTMLTextAreaElement;
+              setQ(ta.value);
+              ta.style.height = 'auto'; // grows with what you type, up to a few lines
+              ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();

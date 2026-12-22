@@ -12,6 +12,7 @@ mod model;
 mod google;
 mod pair;
 mod settings;
+mod startmenu;
 mod sync;
 mod time;
 mod tradition;
@@ -150,10 +151,15 @@ fn main() -> eframe::Result {
         wall::run_background();
         return Ok(());
     }
+    // A newer Memory-X.Y.Z.exe opened next to Memory.exe becomes Memory.exe.
+    if update::promote() {
+        return Ok(());
+    }
     // A new version that keeps failing to start is swapped back for the previous one.
     if update::on_start() {
         return Ok(());
     }
+    startmenu::add(icon());
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Memory")

@@ -200,7 +200,6 @@ public class MemoryWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.tab_day, mode(c, id, false));
         v.setOnClickPendingIntent(R.id.tab_month, mode(c, id, true));
         v.setOnClickPendingIntent(R.id.btn_add, open(c, "memory://add?day=" + WidgetData.ymd(now), 2));
-        v.setOnClickPendingIntent(R.id.btn_mic, open(c, "memory://ramble", 3));
 
         // the calendar page
         float dens = c.getResources().getDisplayMetrics().density;

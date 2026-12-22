@@ -13,7 +13,7 @@ function explainSync(e: string): string {
   return e;
 }
 import { withUndo } from '../toast';
-import { useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { atSlot, colorOf, create, get, put, remove, toggleItem, useNotes, type Color, type Slot } from '../store';
 import { ago, fmtDue, nextAfter } from '../time';
 import { useSettings } from '../settings';
@@ -37,18 +37,21 @@ interface Timed {
 }
 
 const DAY = 864e5;
+const LEFT_MAX = 3;
 const TODAY_MAX = 3; // the day's page shows three things; the rest wait behind "more"
 
-/* Pencil suggestions: quiet, written in pencil under a row, kept or rubbed out with one tap. */
-const RUBBED = 'memory.rubbed';
-const rubbed = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(RUBBED) || '[]');
-  } catch {
-    return [];
-  }
-};
-const rubOut = (k: string) => localStorage.setItem(RUBBED, JSON.stringify([...rubbed(), k].slice(-200)));
+const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+/** Under "Today" the day is already said: only the time of day. */
+const timeOnly = (t: Timed) => (t.slot ? cap(t.slot) : new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+/** Under "Left over" only the day matters. */
+function dayOnly(t: Timed) {
+  const days = Math.round((midnight(Date.now()) - midnight(t.at)) / DAY);
+  if (days === 1) return 'Yesterday';
+  return new Date(t.at).toLocaleDateString([], days < 7 ? { weekday: 'long' } : { month: 'short', day: 'numeric' });
+}
+/** A list whose own to-dos are showing doesn't need a row of its own as well. */
+const noDoubles = (l: Timed[]) => l.filter((t) => t.itemId || !l.some((x) => x.itemId && x.noteId === t.noteId));
 
 /** Moves a note or item to tomorrow morning. */
 function toTomorrow(t: Timed) {
@@ -100,28 +103,19 @@ export function Home() {
   }
   const upcoming = timed
     .filter((t) => t.at < horizon)
-    .sort((a, b) => a.at - b.at)
-    .slice(0, 30);
+    .sort((a, b) => a.at - b.at);
   const endOfDay = new Date().setHours(23, 59, 59, 999);
-  const today = upcoming.filter((t) => t.at <= endOfDay);
-  const later = upcoming.filter((t) => t.at > endOfDay);
+  const startOfDay = midnight(now);
+  const old = upcoming.filter((t) => t.at < startOfDay);
+  const left = noDoubles(old);
+  const today = noDoubles(upcoming.filter((t) => t.at >= startOfDay && t.at <= endOfDay));
+  const later = noDoubles(upcoming.filter((t) => t.at > endOfDay)).slice(0, 30);
   const [more, setMore] = useState(false);
-  const [, redraw] = useState(0);
-  const gone = rubbed();
+  const [allLeft, setAllLeft] = useState(false);
   const s = useSettings();
   const [syncInfo, setSyncInfo] = useState(false);
 
-  // hold + to talk (Ramble); tap + to add
-  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
-  const press = () => {
-    held.current = false;
-    hold.current = setTimeout(() => ((held.current = true), navigator.vibrate?.(12), go('ramble')), 480);
-  };
-  const release = () => hold.current && clearTimeout(hold.current);
-
-  const row = (t: Timed) => {
-    const hint = t.late && now - t.at > 36e5 && !t.repeating && !gone.includes(t.key + ':' + t.at); // over an hour late
+  const row = (t: Timed, when: string, late = false) => {
     return (
       <div key={t.key + t.at}>
         <div class={'trow note c-' + t.color}>
@@ -139,31 +133,36 @@ export function Home() {
             const src = it ?? n;
             return src && <Links links={src.links} lead={src.lead} due={t.at} compact />;
           })()}
-          <span class={'due' + (t.late ? ' late' : '')}>{fmtDue(t.at, t.slot)}</span>
+          <span class={'due' + (late ? ' late' : '')}>{when}</span>
         </div>
-        {hint && (
-          <div class="pencil">
-            <span>move to tomorrow morning?</span>
-            <button onClick={() => toTomorrow(t)}>keep</button>
-            <button onClick={() => (rubOut(t.key + ':' + t.at), redraw((x) => x + 1))}>rub out</button>
-          </div>
-        )}
       </div>
     );
   };
   const pinned = notes.filter((n) => n.pinned);
   const spare = notes.filter((n) => n.spare);
-  const recent = notes.filter((n) => !n.pinned).slice(0, 5);
+  const leftShown = allLeft ? left : left.slice(0, LEFT_MAX);
+  const todayShown = more ? today : today.slice(0, TODAY_MAX);
+  // Recent is for what isn't already on this page
+  const seen = new Set([...leftShown, ...todayShown].map((t) => t.noteId));
+  const recent = notes.filter((n) => !n.pinned && !n.spare && !seen.has(n.id)).slice(0, 5);
+  const movable = old.filter((t) => !t.repeating);
+  const moveAll = () => {
+    const before = [...new Set(movable.map((t) => t.noteId))].map((id) => structuredClone(get(id)!));
+    movable.forEach(toTomorrow);
+    toast('Moved to tomorrow morning', () => before.forEach((n) => put({ ...n })));
+  };
 
   return (
-    <div class="page">
+    <div class="page home">
+      <header class="home-head">
       <h1 class="date">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</h1>
       {syncOn() && (
-        <button class={'synced' + (s.syncError ? ' off' : '')} onClick={() => setSyncInfo(true)} aria-label="Sync status">
+        <button class={'synced' + (s.syncError ? ' off' : '')} onClick={() => setSyncInfo(true)} aria-label={s.syncError ? 'Not synced. Tap for why' : s.lastSync ? `Synced ${ago(s.lastSync)}` : 'Syncing'}>
           <span />
-          {s.syncError ? 'not synced · tap for why' : s.lastSync ? `synced ${ago(s.lastSync)}` : 'syncing…'}
+          {s.syncError ? 'Not synced' : s.lastSync ? '' : 'Syncing…'}
         </button>
       )}
+      </header>
       {syncInfo && (
         <Sheet onClose={() => setSyncInfo(false)}>
           {(close) => (
@@ -204,29 +203,33 @@ export function Home() {
           setText('');
         }}
       >
-        <input placeholder="Capture a thought · hold + to talk" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
-        <button
-          type="submit"
-          class="icon mic-btn"
-          aria-label="Add. Hold to talk instead (Ramble)."
-          title="Add · hold to talk"
-          onPointerDown={press}
-          onPointerUp={release}
-          onPointerLeave={release}
-          onPointerCancel={release}
-          onContextMenu={(e) => e.preventDefault()}
-          onClick={(e) => held.current && e.preventDefault()}
-        >
+        <input placeholder="Capture a thought" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+        <button type="submit" class="icon mic-btn" aria-label="Add" title="Add">
           <Icon n="plus" />
         </button>
       </form>
 
+      {left.length > 0 && (
+        <section>
+          <div class="sec-head">
+            <h2>Left over</h2>
+            {movable.length > 0 && <button onClick={moveAll}>{left.length > 1 ? 'Move all to tomorrow' : 'Move to tomorrow'}</button>}
+          </div>
+          {leftShown.map((t) => row(t, dayOnly(t)))}
+          {left.length > leftShown.length && (
+            <button class="more-link" onClick={() => setAllLeft(true)}>
+              {left.length - leftShown.length} more
+            </button>
+          )}
+        </section>
+      )}
+
       <section>
         <h2>Today</h2>
         {today.length === 0 && <p class="faint calm">Nothing due today.</p>}
-        {(more ? today : today.slice(0, TODAY_MAX)).map(row)}
+        {todayShown.map((t) => row(t, timeOnly(t), t.late))}
         {more && later.length > 0 && <h2 class="sub-h">Next two weeks</h2>}
-        {more && later.map(row)}
+        {more && later.map((t) => row(t, fmtDue(t.at, t.slot)))}
         {!more && today.length + later.length > Math.min(today.length, TODAY_MAX) && (
           <button class="more-link" onClick={() => setMore(true)}>
             {[today.length > TODAY_MAX && `${today.length - TODAY_MAX} more today`, later.length > 0 && `${later.length} later`].filter(Boolean).join(' · ')}
@@ -256,7 +259,7 @@ export function Home() {
         <section>
           <h2>Recent</h2>
           {recent.map((n) => (
-            <NoteRow key={n.id} n={n} />
+            <NoteRow key={n.id} n={n} bare />
           ))}
         </section>
       )}

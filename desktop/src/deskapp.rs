@@ -565,7 +565,9 @@ impl eframe::App for Desk {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0, 0.0, 0.0, 1.0]
+        // paper, not black: no dark flash when the window appears
+        let c = crate::desk::paper_color(self.dark);
+        [c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, 1.0]
     }
 }
 

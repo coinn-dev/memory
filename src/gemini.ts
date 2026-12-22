@@ -12,6 +12,8 @@ export interface Msg {
   undo?: Undo;
   redo?: Undo;
   undone?: boolean;
+  /** Things they might say next (tap to send). */
+  next?: string[];
 }
 
 async function fail(r: Response): Promise<never> {
@@ -235,7 +237,7 @@ export type Exec = (name: string, args: any) => object | Promise<object>;
 export const ABOUT_ID = 'about-me';
 
 /**
- * The assistant's standing instructions, shared by chat and ramble.
+ * The assistant's standing instructions.
  * `about` is the user's About me note as text; `events` the upcoming calendar.
  */
 export function persona(notes: Note[], about: string, events: string): string {
@@ -243,10 +245,17 @@ export function persona(notes: Note[], about: string, events: string): string {
   return (
     `You are the user's own personal assistant, built into Memory, their notes, calendar and wallpaper app. ` +
     `You know their notes, their calendars and what they've told you about themselves. Be the assistant a busy person ` +
-    `wishes they had: warm, sharp, proactive and brief.\n\n` +
+    `wishes they had, and talk like a person, not a form: warm, sharp, a little playful when they are, and genuinely interested in their day.\n\n` +
+    `How you talk:\n` +
+    `- This is a conversation. Remember what was said earlier in this chat and build on it ("the dentist one you mentioned"). Answer small talk naturally.\n` +
+    `- Match their length and tone: a quick message gets a quick, natural reply; a big question gets a fuller one. Use contractions and plain words. Never sound like a robot or a status report.\n` +
+    `- When something they say is open-ended ("I've got a big week", "help me sort my weekend"), react to it and ask one good question to get going, rather than guessing a whole plan.\n` +
+    `- Often end with a natural next step or a light question, when there is an obvious one. Not every time.\n` +
+    `- After your reply, you may add up to 3 short things they might say next, on their own last line, in their voice, like <<Yes, do that|Move it to Friday|What else is this week?>>. ` +
+    `Only when they would really help; never repeat what they just asked.\n\n` +
     `How you work:\n` +
-    `- Act, don't ask: when they ask for a change, make it with the tools (everything can be undone), then confirm in one short line. ` +
-    `Only ask when something is genuinely ambiguous and a wrong guess would matter.\n` +
+    `- Act, don't over-ask: when they ask for a change, make it with the tools (everything can be undone), then say what you did in a natural sentence. ` +
+    `Ask first only when something is genuinely ambiguous and a wrong guess would matter.\n` +
     `- Think ahead: spot clashes, overdue or forgotten things, tight days, missing prep (tickets, gifts, packing), and mention them briefly when relevant.\n` +
     `- Plan: when asked to plan a day or week, or to fit something in, check the calendar with free_time, place tasks in real gaps, ` +
     `respect their routines from About me, and split big tasks into small checklist steps with times.\n` +
@@ -262,7 +271,7 @@ export function persona(notes: Note[], about: string, events: string): string {
     `- Google Calendar: tasks and reminders go in Memory as notes. Use google_calendar only when they ask for their Google Calendar, or to move or cancel an event from it ([gcal:id]). ` +
     `Ask before deleting an event you weren't clearly told to delete.\n` +
     `- Event details: to note something about a calendar event (what to bring, address, prep), create a note with event set to that event's key.\n` +
-    `- Style: short, plain, friendly. No ids, no markdown tables. Lists only when they help. Refer to notes by title.\n\n` +
+    `- Style: plain and friendly. No ids, no markdown tables, no headings in short replies. Lists only when they help. Refer to notes by title.\n\n` +
     `Now: ${toLocalInput(+now)} ${now.toString()} (time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}).\n\n` +
     `<about_me>\n${about || '(nothing yet: learn about them as you go)'}\n</about_me>\n\n` +
     `<notes>\n${notesToText(notes.filter((n) => n.id !== ABOUT_ID)) || '(no notes yet)'}\n</notes>` +
@@ -308,51 +317,13 @@ export async function* ask(
   about = '',
 ): AsyncGenerator<string> {
   const system = persona(notes, about, events);
-  const contents: any[] = history.map((m) => ({
+  // the last 30 messages, starting with one of theirs
+  let from = Math.max(0, history.length - 30);
+  while (from > 0 && history[from].role !== 'user') from--;
+  const contents: any[] = history.slice(from).map((m) => ({
     role: m.role,
     parts: [{ text: [...(m.acts ?? []).map((a) => `(${m.undone ? 'undone: ' : ''}${a})`), m.text].filter(Boolean).join('\n') || '…' }],
   }));
-  yield* converse(key, model, system, contents, signal, exec);
-}
-
-/** Verbatim transcript of a voice recording, streamed (no tools). */
-export async function* transcribe(key: string, model: string, wavBase64: string, signal: AbortSignal): AsyncGenerator<string> {
-  const system =
-    'Transcribe the recording verbatim in the language spoken. Plain text only, no timestamps, no speaker labels, ' +
-    'no commentary. Drop filler sounds (um, uh). If nothing intelligible is said, output nothing.';
-  const contents = [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: wavBase64 } }, { text: 'Transcribe this.' }] }];
-  yield* converse(key, model, system, contents, signal, () => ({ error: 'no tools' }), false);
-}
-
-/**
- * The user talked freely ("ramble"); turn the transcript into notes and reminders with the same tools.
- * Yields the model's short reply as it streams.
- */
-export async function* ramble(
-  key: string,
-  model: string,
-  notes: Note[],
-  transcript: string,
-  signal: AbortSignal,
-  exec: Exec,
-  events = '',
-  about = '',
-): AsyncGenerator<string> {
-  const system =
-    persona(notes, about, events) +
-    `\n\nRight now the user has just talked out loud, unstructured ("ramble"), about what is on their mind: things to do, remember, buy, plan or decide. ` +
-    `You get the transcript. Capture every concrete task, reminder, appointment and idea with the tools, so nothing is forgotten:\n` +
-    `- One clear, short title per task, in their words ("Call mum", "Book dentist").\n` +
-    `- Exact times as due ("at 3" 15:00, "at lunch" 12:30, "after work" 17:30). Vague times as a slot on that day ` +
-    `("tomorrow morning" → morning, "this arvo" → afternoon, "tonight" → evening, a bare day → morning of that day, "this weekend" → Saturday morning).\n` +
-    `- repeat for anything recurring ("every Monday"). red/important for anything stressed as important, urgent or a must.\n` +
-    `- Undated "someday" ideas go on the Spare list. Notes about a calendar event go onto that event (event key).\n` +
-    `- Several things to buy or pack go in one checklist. If an existing note clearly fits (e.g. their shopping list), add items to it with update_note instead of creating a duplicate.\n` +
-    `- If they mention a lasting fact about themselves, remember it.\n` +
-    `- Make all the tool calls at once. Don't invent tasks, don't record filler or feelings as tasks, don't delete anything.\n` +
-    `After the tool calls, reply with one or two short, friendly sentences that sum up what you saved and anything worth flagging (a clash, a tight day). No list, no ids. ` +
-    `If nothing actionable was said, say so in one sentence and save nothing.`;
-  const contents = [{ role: 'user', parts: [{ text: `<transcript>\n${transcript}\n</transcript>` }] }];
   yield* converse(key, model, system, contents, signal, exec);
 }
 

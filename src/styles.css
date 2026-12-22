@@ -298,40 +298,6 @@ h2.agenda-title .faint { font-weight: 400; }
   .nav a { padding: 6px 8px; }
 }
 
-/* ---------- ramble ---------- */
-.ramble {
-  position: fixed; inset: 0; z-index: 30; background: var(--bg);
-  display: grid; grid-template-rows: auto 1fr auto; padding: calc(16px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
-  animation: fade 0.4s var(--ease) both;
-}
-@keyframes fade { from { opacity: 0; } }
-.ramble-top { display: flex; justify-content: flex-end; }
-.ramble-mid { display: grid; place-items: center; align-content: center; gap: 30px; text-align: center; min-height: 0; overflow: auto; }
-.orb-wrap { position: relative; width: 220px; height: 220px; display: grid; place-items: center; }
-.orb {
-  width: 120px; height: 120px; border-radius: 50%; background: #d7332a;
-  transform: scale(var(--lvl, 1)); transition: transform 0.12s linear, width 0.6s var(--ease), height 0.6s var(--ease), opacity 0.6s var(--ease);
-}
-.orb-ring { position: absolute; inset: 50px; border-radius: 50%; border: 1px solid #d7332a; opacity: 0; }
-.ramble.listening .orb-ring { animation: ring 3.2s var(--ease) infinite; }
-.ramble.listening .orb-ring.b { animation-delay: 1.6s; }
-@keyframes ring { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
-.ramble.thinking .orb { width: 56px; height: 56px; animation: breathe 1.6s var(--ease) infinite alternate; }
-.ramble.done .orb { width: 14px; height: 14px; }
-@keyframes breathe { from { transform: scale(0.82); opacity: 0.55; } to { transform: scale(1.08); opacity: 1; } }
-.ramble-state { display: grid; gap: 6px; }
-.ramble-state b { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.ramble-state span { color: var(--mute); font-size: 15px; font-variant-numeric: tabular-nums; }
-.ramble-acts { width: min(440px, 100%); display: grid; gap: 0; text-align: left; }
-.ramble-acts div { padding: 11px 0; border-bottom: 1px solid var(--line); animation: rise 0.45s var(--ease) both; }
-.ramble-acts .reply { color: var(--mute); border: 0; font-size: 15px; }
-.ramble-acts.undone div:not(.reply) { text-decoration: line-through; opacity: 0.5; }
-.ramble-bottom { display: flex; justify-content: center; gap: 10px; }
-.pill { padding: 12px 26px; border-radius: 99px; border: 1px solid var(--line); font-size: 15px; transition: background-color 0.25s var(--ease), transform 0.25s var(--ease); }
-.pill:active { transform: scale(0.96); }
-.pill.solid { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.mic-btn { flex: none; }
-
 /* ---------- calendar settings ---------- */
 .srcs { display: grid; margin-bottom: 10px; }
 .src { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -496,11 +462,6 @@ details.adv[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-out
 .more-link { margin-top: 10px; font-size: 13px; color: var(--mute); padding: 4px 0; }
 .more-link:hover { color: var(--fg); }
 .sub-h { margin-top: 18px; }
-/* pencil: soft grey, hand-written feel, never a box or a badge */
-.pencil { display: flex; align-items: baseline; gap: 12px; padding: 0 0 8px 30px; margin-top: -4px; font-size: 13px; font-style: italic; color: var(--mute); animation: fade var(--t-slow) var(--ease-out); }
-.pencil span { font-family: Georgia, 'Iowan Old Style', serif; }
-.pencil button { font-style: normal; font-size: 12px; color: var(--mute); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; padding: 2px 0; }
-.pencil button:hover { color: var(--fg); }
 .swatch.more-inks { border: 1.5px dashed var(--line); color: var(--mute); font-size: 18px; }
 details.more { margin-top: 28px; }
 
@@ -693,45 +654,37 @@ button.synced { background: none; padding: 8px 0; min-height: 36px; }
 .private-row { color: var(--fg); }
 .private-row svg { flex: none; margin-right: 10px; color: var(--mute); }
 
-/* ---------- Ramble from anywhere: the red button ----------
- * A lit red sphere rather than a flat disc: light from the top left, a soft inner shade, a halo that
- * breathes gently while it waits and follows your voice while you hold it.
- */
-.ramble-fab-wrap { position: fixed; z-index: 40; right: 24px; bottom: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-.ramble-fab-wrap.top { bottom: auto; top: 16px; }
-.ramble-fab {
-  position: relative; width: 64px; height: 64px; border-radius: 50%; border: 0; padding: 0;
-  display: grid; place-items: center; color: #fff; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-  background: radial-gradient(circle at 34% 28%, #ff7a63 0%, #e8402f 42%, #c42419 78%, #a8180f 100%);
-  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.45), inset 0 -8px 14px rgba(110, 0, 0, 0.35), 0 12px 26px -8px rgba(196, 36, 25, 0.65), 0 2px 6px rgba(0, 0, 0, 0.18);
-  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), filter 0.2s var(--ease);
+
+/* ---------- what you might say next ---------- */
+.next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.next-chip {
+  padding: 8px 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  font: inherit; font-size: 14px; cursor: pointer; text-align: left;
+  animation: fade 0.25s var(--ease) both; transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
-.ramble-fab svg { position: relative; filter: drop-shadow(0 1px 1px rgba(90, 0, 0, 0.45)); }
-.ramble-fab:hover { filter: brightness(1.06); }
-.ramble-fab:focus-visible { outline: 2px solid var(--fg); outline-offset: 5px; }
-.ramble-fab-ring {
-  position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, rgba(232, 64, 47, 0.32) 55%, rgba(232, 64, 47, 0) 72%);
-  animation: ramble-breathe 2.8s ease-in-out infinite;
-}
-@keyframes ramble-breathe { 0%, 100% { transform: scale(0.94); opacity: 0.55; } 50% { transform: scale(1.1); opacity: 1; } }
-/* holding: bigger, and the halo is your voice */
-.ramble-fab.live { transform: scale(1.14); }
-.ramble-fab.live .ramble-fab-ring {
-  animation: none; inset: -14px; opacity: 1;
-  transform: scale(calc(1 + var(--mic, 0) * 1.4)); transition: transform 0.08s linear;
-  background: radial-gradient(circle, rgba(255, 90, 70, 0.45) 50%, rgba(255, 90, 70, 0) 72%);
-}
-/* slid away: let go to cancel */
-.ramble-fab.away { background: radial-gradient(circle at 34% 28%, #9a9a9a, #5f5f5f 70%); box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.35), 0 8px 20px -8px rgba(0,0,0,0.5); transform: scale(1.04); }
-.ramble-fab.away .ramble-fab-ring { animation: none; opacity: 0; }
-.ramble-fab-wrap.top .ramble-fab { width: 46px; height: 46px; }
-.ramble-tip { background: var(--fg); color: var(--bg); font-size: 13px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); animation: fade 0.2s var(--ease) both; white-space: nowrap; }
-.ramble-fab-wrap.top .ramble-tip { order: 2; }
-.hold-hint { margin: 0 auto; color: var(--mute); font-size: 14px; text-align: center; }
-@media (prefers-reduced-motion: reduce) { .ramble-fab-ring { animation: none; } }
-@media (max-width: 700px) {
-  .ramble-fab-wrap { right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); }
-  .ramble-fab-wrap.top { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
-}
-.ai-bar { padding-right: 52px; } /* room for the Ramble button */
+.next-chip:nth-child(2) { animation-delay: 50ms; }
+.next-chip:nth-child(3) { animation-delay: 100ms; }
+.next-chip:hover { border-color: var(--mute); }
+.next-chip:active { background: var(--soft); }
+.ask textarea { resize: none; max-height: 160px; overflow-y: auto; }
+.ask textarea:focus, .ask textarea:focus-visible { outline: none; box-shadow: none; }
+.ask:focus-within { border-color: var(--mute); }
+
+/* ---------- Home: one text edge, no rules between rows, quiet headings ---------- */
+.home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 8px; }
+.home-head h1.date { margin: 0; }
+.home-head button.synced { margin: 0; padding: 8px 0 8px 12px; min-height: 40px; min-width: 40px; justify-content: flex-end; flex: none; font-size: 13px; }
+.home h2 { font-size: 14px; font-weight: 500; text-transform: none; letter-spacing: 0; margin: 0 0 4px; }
+.home section { margin-top: 32px; }
+.home .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.home .sec-head h2 { margin: 0; }
+.home .sec-head button { font-size: 14px; font-weight: 500; padding: 8px 0 8px 12px; margin: -8px 0; }
+.home .sec-head button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.home .trow, .home .nrow { border-bottom: 0; }
+.home .trow { min-height: 44px; padding: 4px 0; }
+.home .nrow { padding: 8px 0; }
+.home .trow .dot, .home .trow input[type='checkbox'] { width: 20px; height: 20px; }
+.home .more-link { margin: 0; padding: 8px 0 8px 32px; font-size: 14px; }
+.home h2.sub-h { margin-top: 24px; }
+.home .capture .mic-btn { justify-items: end; }
+.home .trow.note:not(.c-ink) { padding-right: 6px; margin-right: -6px; }

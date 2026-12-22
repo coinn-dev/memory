@@ -226,6 +226,41 @@ fn remember_release(exe: &str, release: &str) {
     let _ = std::fs::write(release_file(), format!("{exe} {release}"));
 }
 
+/// The version written inside a Memory .exe.
+fn version_in(bytes: &[u8]) -> Option<String> {
+    let tag: Vec<u8> = ["MEMORY_EXE", "_VERSION="].concat().into_bytes();
+    bytes.windows(tag.len()).enumerate().filter(|(_, w)| *w == &tag[..]).find_map(|(i, _)| {
+        let v: String = bytes[i + tag.len()..].iter().take(20).take_while(|b| b.is_ascii_digit() || **b == b'.').map(|b| *b as char).collect();
+        v.starts_with(|c: char| c.is_ascii_digit()).then_some(v)
+    })
+}
+
+/// `me` is a freshly downloaded `Memory-X.Y.Z.exe` next to an older `Memory.exe`: it takes that one's
+/// place. Windows lets a running program be renamed (not overwritten), so this works while it's open.
+/// Returns the main copy to start.
+fn promote_at(me: &Path, version: &str) -> Option<PathBuf> {
+    let name = me.file_name()?.to_str()?.to_ascii_lowercase();
+    let main = me.with_file_name("Memory.exe");
+    if name != format!("memory-{version}.exe") || !main.exists() || !newer(version, &version_in(&std::fs::read(&main).ok()?)?) {
+        return None;
+    }
+    let (staged, old) = (sibling(&main, "new"), sibling(&main, "old"));
+    std::fs::copy(me, &staged).ok()?;
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(&main, &old).ok()?;
+    if std::fs::rename(&staged, &main).is_err() {
+        let _ = std::fs::rename(&old, &main);
+        return None;
+    }
+    Some(main)
+}
+
+/// True: the main copy was updated and started, so this one should close.
+pub fn promote() -> bool {
+    let Some(main) = exe().and_then(|me| promote_at(&me, VERSION)) else { return false };
+    std::process::Command::new(main).args(std::env::args().skip(1)).spawn().is_ok()
+}
+
 /// Starts the (new) exe and lets this one close.
 pub fn restart() {
     if let Some(cur) = exe() {
@@ -271,6 +306,22 @@ pub fn take_crash() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_newer_download_replaces_the_main_copy() {
+        let dir = std::env::temp_dir().join(format!("mempromote-{}", crate::model::uid()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = |v: &str| format!("MZ..{}{}=x..{}{}={v};..", "MEMORY_EXE", "_VERSION", "MEMORY_EXE", "_VERSION");
+        let (main, new, old) = (dir.join("Memory.exe"), dir.join("Memory-1.3.12.exe"), dir.join("Memory-1.3.1.exe"));
+        std::fs::write(&main, body("1.3.10")).unwrap();
+        std::fs::write(&new, body("1.3.12")).unwrap();
+        std::fs::write(&old, body("1.3.1")).unwrap();
+        assert_eq!(promote_at(&old, "1.3.1"), None, "an old copy never replaces a newer one");
+        assert_eq!(promote_at(&new, "1.3.12"), Some(main.clone()));
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), body("1.3.12"));
+        assert_eq!(std::fs::read_to_string(dir.join("Memory.old.exe")).unwrap(), body("1.3.10"));
+        assert_eq!(promote_at(&new, "1.3.12"), None, "only once");
+    }
 
     #[test]
     fn versions_and_names() {

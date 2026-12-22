@@ -54,14 +54,6 @@
                     android:layout_weight="1" />
 
                 <ImageView
-                    android:id="@+id/btn_mic"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:contentDescription="Ramble"
-                    android:padding="9dp"
-                    android:src="@drawable/w_mic" />
-
-                <ImageView
                     android:id="@+id/btn_add"
                     android:layout_width="38dp"
                     android:layout_height="38dp"

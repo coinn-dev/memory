@@ -184,9 +184,6 @@ export function Calendar({ day, add: adding }: { day?: string; add?: boolean } =
           <span class="faint"> {y}</span>
         </h1>
         <div class="grow" />
-        <button class="icon" onClick={() => go('ramble')} aria-label="Ramble: say what's on your mind" title="Ramble">
-          <Icon n="mic" />
-        </button>
         <button class="icon" onClick={() => shift(-1)} aria-label="Previous month">
           <Icon n="back" />
         </button>
